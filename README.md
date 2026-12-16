@@ -1,11 +1,5 @@
 # TGU-Courses-Selection
 
-开发者 **Hailuo**
-
-天津工业大学学生可以用这个 Electron 桌面应用，从学校教务系统（`jwxs.tiangong.edu.cn`）把最新学期的开课信息同步到本机，离线查课、拖拽排课、比较备选方案，并为正式选课准备课程号和课序号。
-
-**加入方案只会修改本机课表。** 应用只读查询教务数据，正式选课和退课都要由本人在学校教务系统完成。上课地点与开课状态以教务最新信息为准。
-
 ## Windows 免安装版
 
 从 [GitHub Releases](https://github.com/Hailuo4ever/TGU-Courses-Selection/releases/latest) 下载文件名以 `win-x64.zip` 结尾的压缩包。完整解压后，双击文件夹中的 `TGU-Courses-Selection.exe`。请保留同目录下的资源文件。无需另装 Node.js。
