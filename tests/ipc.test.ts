@@ -1,0 +1,231 @@
+import { existsSync, mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  contextBridge, dialog, ipcMain, ipcRenderer, type BrowserWindow, type IpcMainInvokeEvent
+} from 'electron'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { CourseDatabase } from '../src/main/db'
+import { registerIpc } from '../src/main/ipc'
+import { channels, type PlannerApi, type SyncProgress } from '../src/shared/types'
+import '../src/preload'
+import { sampleCourse } from './fixtures'
+
+vi.mock('electron', async () => {
+  const { EventEmitter } = await import('node:events')
+  return {
+    contextBridge: { exposeInMainWorld: vi.fn() },
+    dialog: { showSaveDialog: vi.fn(), showOpenDialog: vi.fn() },
+    ipcMain: { handle: vi.fn() },
+    ipcRenderer: Object.assign(new EventEmitter(), { invoke: vi.fn() })
+  }
+})
+
+const api: PlannerApi = vi.mocked(contextBridge.exposeInMainWorld).mock.calls[0][1]
+const page = 'file:///D:/planner/index.html'
+
+// 将真实的 preload 桥接到主进程处理器，只替换 Electron 的传输层和教务服务。
+function setup() {
+  const db = new CourseDatabase(':memory:')
+  onTestFinished(() => {
+    db.close()
+    ipcRenderer.removeAllListeners()
+  })
+  const frame = { url: page + '?theme=light#plan', isDestroyed: () => false }
+  const sender = {
+    mainFrame: frame, isDestroyed: () => false,
+    send: vi.fn((name: string, data: unknown) => ipcRenderer.emit(name, { sender: ipcRenderer }, data))
+  }
+  const win = { webContents: sender, isDestroyed: () => false }
+  const auth = {
+    busy: false, getSessionStatus: vi.fn(), openLoginWindow: vi.fn(),
+    loginWithCookie: vi.fn(), logout: vi.fn()
+  }
+  const crawler = { running: false, startSync: vi.fn(), cancelSync: vi.fn() }
+  vi.mocked(ipcMain.handle).mockClear()
+  vi.mocked(dialog.showOpenDialog).mockReset()
+  vi.mocked(dialog.showSaveDialog).mockReset()
+  registerIpc(db, page, () => win as unknown as BrowserWindow, auth, crawler)
+  const handlers = new Map(vi.mocked(ipcMain.handle).mock.calls)
+  const event = { sender, senderFrame: frame }
+  vi.mocked(ipcRenderer.invoke).mockImplementation(async (name, ...args) =>
+    handlers.get(name)!(event as unknown as IpcMainInvokeEvent, ...args))
+  return { db, frame, win, sender, auth, crawler, handlers, event }
+}
+
+it('允许主页面查询参数和锚点变化，桥接数据库查询和方案读写', async () => {
+  const { db, handlers, crawler } = setup()
+  expect([...handlers.keys()].sort()).toEqual(
+    Object.values(channels).filter(name => name !== channels.onSyncProgress).sort())
+  const course = sampleCourse()
+  db.refreshSemester({
+    zxjxjhh: course.zxjxjhh, zxjxjhm: '2026-2027学年秋', courses: [course], dictionaries: []
+  })
+  expect(await api.getCurrentSemester()).toEqual(db.getCurrentSemester())
+  expect(await api.listCourses()).toEqual([course])
+  const { id } = await api.createPlan(' B ')
+  await api.addPlanItem(id, course, 'blue')
+  const clone = await api.clonePlan(id, 'C')
+  expect(await api.getPlanItems(clone.id)).toMatchObject([{ kxh: '04', color_seed: 'blue' }])
+  expect((await api.renamePlan(clone.id, 'D')).name).toBe('D')
+  expect(await api.removePlanItem(id, course)).toBe(true)
+  expect(await api.deletePlan(id)).toBe(true)
+  expect(await api.listPlans()).toEqual(db.listPlans())
+  expect(crawler.startSync).not.toHaveBeenCalled()
+})
+
+it('所有请求都拦截同 URL 的其他窗口、子帧、外部页面和已销毁的窗口', async () => {
+  const { event, frame, sender, handlers, win } = setup()
+  const child = { ...sender, mainFrame: { ...frame } }
+  for (const handler of handlers.values()) {
+    for (const untrusted of [
+      { sender: child, senderFrame: child.mainFrame }, { sender, senderFrame: { ...frame } }
+    ]) {
+      expect(() => handler(untrusted as unknown as IpcMainInvokeEvent)).toThrow('拒绝')
+    }
+  }
+  event.senderFrame.url = 'http://jwxs.tiangong.edu.cn/login#' + page
+  await expect(api.openLoginWindow()).rejects.toThrow('拒绝')
+  frame.url = page
+  win.isDestroyed = () => true
+  await expect(api.health()).rejects.toThrow('拒绝')
+})
+
+it('拒绝来自无类型调用方的非法参数', async () => {
+  const { auth } = setup()
+  await expect(api.createPlan('  ')).rejects.toThrow('非空字符串')
+  // @ts-expect-error 不能从数字课序号推断前导零
+  await expect(api.addPlanItem('id', { ...sampleCourse(), kxh: 4 })).rejects.toThrow('非空字符串')
+  // @ts-expect-error Cookie 输入须是字符串
+  await expect(api.loginWithCookie({})).rejects.toThrow('Cookie 格式无效')
+  expect(auth.loginWithCookie).not.toHaveBeenCalled()
+})
+
+it('登录使用主窗口作为父窗口，与同步互斥，注销先停止同步', async () => {
+  const { auth, crawler, win } = setup()
+  await api.openLoginWindow()
+  expect(auth.openLoginWindow).toHaveBeenCalledWith(win)
+  auth.busy = true
+  await expect(api.startSync()).rejects.toThrow('AUTH_BUSY')
+  expect(crawler.startSync).not.toHaveBeenCalled()
+  auth.busy = false
+  crawler.running = true
+  await expect(api.openLoginWindow()).rejects.toThrow('SYNC_BUSY')
+  await expect(api.loginWithCookie('a=b')).rejects.toThrow('SYNC_BUSY')
+  await api.logout()
+  expect(crawler.cancelSync).toHaveBeenCalledBefore(auth.logout)
+})
+
+it('进度只传数据，取消订阅仅移除对应监听，主窗跳转后停止推送', async () => {
+  const { crawler, sender, frame } = setup()
+  const progress: SyncProgress = { phase: 'details', completed: 1, total: 2, elapsedMs: 20 }
+  const first = vi.fn()
+  const second = vi.fn()
+  const unsubscribe = api.onSyncProgress(first)
+  api.onSyncProgress(second)
+  crawler.startSync.mockImplementation((send: (p: SyncProgress) => void) => {
+    send(progress)
+    expect(unsubscribe()).toBeUndefined()
+    send(progress)
+    frame.url = 'https://example.org/'
+    send(progress)
+  })
+  await api.startSync()
+  expect(first.mock.calls).toEqual([[progress]])
+  expect(second.mock.calls).toEqual([[progress], [progress]])
+  expect(sender.send).toHaveBeenCalledTimes(2)
+})
+
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64'
+)
+
+function setupFiles() {
+  const ipc = setup()
+  const course = sampleCourse()
+  ipc.db.refreshSemester({
+    zxjxjhh: course.zxjxjhh, zxjxjhm: '2026-2027学年秋', courses: [course], dictionaries: []
+  })
+  const [plan] = ipc.db.listPlans()
+  ipc.db.addPlanItem(plan.id, course)
+  const dir = mkdtempSync(join(tmpdir(), 'tgu-io-'))
+  const jsonPath = join(dir, 'plan.json')
+  const pngPath = join(dir, 'plan.png')
+  onTestFinished(() => {
+    for (const file of [jsonPath, pngPath]) if (existsSync(file)) unlinkSync(file)
+    rmdirSync(dir)
+  })
+  return { ...ipc, id: plan.id, dir, jsonPath, pngPath }
+}
+
+it('文件对话框绑定主窗口，真实磁盘 PNG、JSON 保存及导入新方案', async () => {
+  const { win, id, pngPath, jsonPath } = setupFiles()
+  vi.mocked(dialog.showSaveDialog)
+    .mockResolvedValueOnce({ canceled: false, filePath: pngPath })
+    .mockResolvedValueOnce({ canceled: false, filePath: jsonPath })
+  vi.mocked(dialog.showOpenDialog).mockResolvedValue({ canceled: false, filePaths: [jsonPath] })
+  expect(await api.exportPlanPng(id, new Uint8Array(png))).toBe(true)
+  expect(dialog.showSaveDialog).toHaveBeenCalledWith(win, expect.objectContaining({
+    filters: [expect.objectContaining({ extensions: ['png'] })]
+  }))
+  expect(readFileSync(pngPath)).toEqual(png)
+  expect(await api.exportPlanJson(id)).toBe(true)
+  expect(JSON.parse(readFileSync(jsonPath, 'utf8')).items).toEqual([
+    { kch: '11610123', kxh: '04', color_seed: null }
+  ])
+  const imported = await api.importPlanJson()
+  expect(dialog.showOpenDialog).toHaveBeenCalledWith(win, expect.objectContaining({
+    filters: [expect.objectContaining({ extensions: ['json'] })], properties: ['openFile']
+  }))
+  expect(imported?.id).not.toBe(id)
+  expect(await api.getPlanItems(imported!.id)).toMatchObject([{ kxh: '04', missing: false }])
+})
+
+it('取消文件选择不写盘、不新建，后端拒绝删除末套方案', async () => {
+  const { id } = setupFiles()
+  vi.mocked(dialog.showSaveDialog).mockResolvedValue({ canceled: true, filePath: '' })
+  vi.mocked(dialog.showOpenDialog).mockResolvedValue({ canceled: true, filePaths: [] })
+  expect(await api.exportPlanPng(id, png)).toBe(false)
+  expect(await api.exportPlanJson(id)).toBe(false)
+  expect(await api.importPlanJson()).toBeNull()
+  expect(await api.deletePlan(id)).toBe(false)
+  expect(await api.listPlans()).toHaveLength(1)
+})
+
+it('拒绝任意路径参数、非当前方案、非法字节及损坏 PNG，校验失败不调用对话框', async () => {
+  const { id, handlers, event, jsonPath } = setupFiles()
+  const invoke = handlers.get(channels.importPlanJson)!
+  expect(() => invoke(event as unknown as IpcMainInvokeEvent, jsonPath)).toThrow('参数数量')
+  await expect(api.exportPlanJson('stale')).rejects.toThrow('当前学期')
+  // @ts-expect-error 非法 ID
+  await expect(api.exportPlanJson(42)).rejects.toThrow('非空字符串')
+  // @ts-expect-error 不接受渲染层指定路径
+  await expect(api.exportPlanPng(id, jsonPath)).rejects.toThrow('PNG')
+  const huge = Buffer.from(png)
+  huge.writeUInt32BE(20000, 16)
+  const corrupt = Buffer.from(png)
+  corrupt[49] ^= 1
+  for (const bad of [huge, corrupt, png.subarray(0, -1), Buffer.concat([png, png]), Buffer.alloc(57)]) {
+    await expect(api.exportPlanPng(id, bad)).rejects.toThrow('方案文件')
+  }
+  expect(dialog.showSaveDialog).not.toHaveBeenCalled()
+  expect(dialog.showOpenDialog).not.toHaveBeenCalled()
+})
+
+it('拒绝错误后缀、非法 UTF-8、超大文件，隔离底层读写异常与路径', async () => {
+  const { id, jsonPath, pngPath } = setupFiles()
+  vi.mocked(dialog.showSaveDialog).mockResolvedValue({ canceled: false, filePath: jsonPath })
+  await expect(api.exportPlanPng(id, png)).rejects.toThrow('扩展名')
+  expect(existsSync(jsonPath)).toBe(false)
+  vi.mocked(dialog.showOpenDialog)
+    .mockResolvedValueOnce({ canceled: false, filePaths: [pngPath] })
+    .mockResolvedValue({ canceled: false, filePaths: [jsonPath] })
+  await expect(api.importPlanJson()).rejects.toThrow('扩展名')
+  await expect(api.importPlanJson()).rejects.toThrow(/^方案文件：操作失败，请检查文件位置、权限与可用空间。$/)
+  writeFileSync(jsonPath, new Uint8Array([255]))
+  await expect(api.importPlanJson()).rejects.toThrow('UTF-8')
+  writeFileSync(jsonPath, Buffer.alloc(1024 * 1024 + 1))
+  await expect(api.importPlanJson()).rejects.toThrow('1 MiB')
+  expect(await api.listPlans()).toHaveLength(1)
+})

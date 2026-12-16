@@ -1,0 +1,100 @@
+.diagnostics {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  padding: 16px 0 8px;
+}
+.diagnosis-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-inline: 16px;
+}
+.diagnostics > p {
+  margin-top: 5px;
+  padding: 0 16px 13px;
+  border-bottom: 1px solid var(--edge);
+  font-size: 13px;
+  color: var(--muted);
+}
+.diagnosis-list, .plan-detail-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.diagnosis-list { padding: 0 16px 9px; }
+.diagnosis-list h3, .report-card strong, .diagnosis-clear {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--issue-color);
+  font-weight: 600;
+}
+.diagnosis-list h3 { margin-top: 16px; font-size: 14px; }
+.diagnosis-clear { margin: auto; flex-direction: column; color: #008364; }
+
+[data-issue="HARD_TIME_CONFLICT"] { --issue-color: var(--red); --tint: #fff2f4; }
+[data-issue="DUPLICATE_COURSE_CODE"] { --issue-color: #a94b06; --tint: #fff3e7; }
+[data-issue="CROSS_CAMPUS_WARNING"] { --issue-color: #886100; --tint: #fff9df; }
+.report-card {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin-top: 9px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: var(--tint);
+}
+button.report-card:is(:hover,[aria-pressed=true]) { border-color: var(--issue-color); }
+button.report-card[aria-pressed=true] { box-shadow: inset 3px 0 var(--issue-color); }
+.report-card span { display: flex; gap: 10px; justify-content: space-between; }
+.report-card code { color: var(--body); flex-shrink: 0; }
+.report-card strong { white-space: pre-line; }
+
+/* 仅让详情正文滚动，始终保留教学班名称和调课入口。 */
+dialog[open]:has(> .plan-detail-body) {
+  display: flex;
+  flex-direction: column;
+  width: 596px;
+  max-height: min(90vh, 800px);
+}
+dialog:has(> .plan-detail-body) h2 {
+  overflow-wrap: anywhere;
+  max-height: 12vh;
+  overflow-y: auto;
+}
+.plan-detail-body { margin-right: -12px; padding-right: 12px; }
+.plan-detail-body dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 15px;
+  padding: 12px 14px;
+  background: var(--soft);
+  border-radius: 9px;
+}
+.plan-detail-body dl > div, .plan-detail-body li {
+  display: grid;
+  grid-template-columns: 5em 1fr;
+  gap: 8px;
+}
+.plan-detail-body dt, .plan-detail-body p { color: var(--muted); }
+.plan-detail-body > p { margin-top: 10px; }
+.plan-detail-body h3 { margin-top: 16px; font-size: 14px; }
+.plan-detail-body li { grid-template-columns: 9em 1fr; padding-block: 9px; }
+.plan-detail-body li + li { border-top: 1px solid var(--edge); }
+.plan-detail-body li b { color: var(--brand); font-weight: 600; }
+.plan-detail-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 15px;
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+}
+.plan-detail-actions [data-action="remove"] { color: var(--red); }

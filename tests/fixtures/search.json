@@ -1,0 +1,26 @@
+{
+  "pageSize": 100000000,
+  "pageNum": 1,
+  "pageContext": {
+    "totalCount": 2725
+  },
+  "records": [
+    {
+      "ZXJXJHH": "2026-2027-1-1",
+      "ZXJXJHM": "2026-2027学年秋",
+      "KCH": "11610123",
+      "KXH": "04",
+      "KCM": "高级语言程序设计",
+      "KKXSH": "16",
+      "KKXSM": "计算机科学与技术学院",
+      "XF": 3,
+      "KSLXDM": "01",
+      "KSLXMC": "考试",
+      "KCLBDM": "10",
+      "KCLBMC": "1专业课",
+      "JSH": null,
+      "JSM": null,
+      "RN": 1
+    }
+  ]
+}

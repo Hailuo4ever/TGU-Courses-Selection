@@ -1,0 +1,35 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { channels, type PlannerApi, type SyncProgress } from '../shared/types'
+
+const api: PlannerApi = {
+  health: () => ipcRenderer.invoke(channels.health),
+  getCurrentSemester: () => ipcRenderer.invoke(channels.getCurrentSemester),
+  getDictionaries: () => ipcRenderer.invoke(channels.getDictionaries),
+  getBellSchedule: () => ipcRenderer.invoke(channels.getBellSchedule),
+  listCourses: () => ipcRenderer.invoke(channels.listCourses),
+  listPlans: () => ipcRenderer.invoke(channels.listPlans),
+  createPlan: name => ipcRenderer.invoke(channels.createPlan, name),
+  clonePlan: (id, name) => ipcRenderer.invoke(channels.clonePlan, id, name),
+  renamePlan: (id, name) => ipcRenderer.invoke(channels.renamePlan, id, name),
+  deletePlan: id => ipcRenderer.invoke(channels.deletePlan, id),
+  getPlanItems: id => ipcRenderer.invoke(channels.getPlanItems, id),
+  addPlanItem: (id, key, color) => ipcRenderer.invoke(channels.addPlanItem, id, key, color),
+  removePlanItem: (id, key) => ipcRenderer.invoke(channels.removePlanItem, id, key),
+  exportPlanPng: (id, png) => ipcRenderer.invoke(channels.exportPlanPng, id, png),
+  exportPlanJson: id => ipcRenderer.invoke(channels.exportPlanJson, id),
+  importPlanJson: () => ipcRenderer.invoke(channels.importPlanJson),
+  getSessionStatus: () => ipcRenderer.invoke(channels.getSessionStatus),
+  openLoginWindow: () => ipcRenderer.invoke(channels.openLoginWindow),
+  loginWithCookie: rawCookie => ipcRenderer.invoke(channels.loginWithCookie, rawCookie),
+  logout: () => ipcRenderer.invoke(channels.logout),
+  startSync: () => ipcRenderer.invoke(channels.startSync),
+  cancelSync: () => ipcRenderer.invoke(channels.cancelSync),
+  onSyncProgress: callback => {
+    if (typeof callback !== 'function') throw new TypeError('进度回调无效')
+    const listener = (_event: IpcRendererEvent, progress: SyncProgress) => callback(progress)
+    ipcRenderer.on(channels.onSyncProgress, listener)
+    return () => { ipcRenderer.removeListener(channels.onSyncProgress, listener) }
+  }
+}
+
+contextBridge.exposeInMainWorld('api', api)
