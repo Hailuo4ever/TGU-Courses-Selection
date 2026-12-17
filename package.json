@@ -3,7 +3,7 @@
   "productName": "TGU-Courses-Selection",
   "author": "Hailuo",
   "githubUrl": "https://github.com/Hailuo4ever/TGU-Courses-Selection",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "main": "./out/main/index.js",

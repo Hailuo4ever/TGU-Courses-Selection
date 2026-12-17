@@ -2,14 +2,14 @@
 .pin-bar > span { flex: 1; }
 .plan-heading .audit-button {
   margin-left: auto;
-  background: var(--glass-control);
-  box-shadow: var(--glass-raised);
+  background: white;
+  border: 1px solid var(--mint-border);
   padding: 4px 9px;
   font-weight: 600;
-  border-radius: 14px;
+  border-radius: 7px;
   gap: 1px;
 }
-.audit-button:hover { color: var(--brand-deep); }
+.audit-button:hover { color: var(--brand-deep); background: var(--mint); }
 dialog[open]:has(.schedule-review) {
   display: flex;
   flex-direction: column;
@@ -28,13 +28,10 @@ dialog:has(.schedule-review) h2 { white-space: nowrap; overflow: hidden; text-ov
 .schedule-review footer label, .review-audit header, .review-audit h4, .review-credits div,
 .review-gaps > div, .review-gaps button { display: flex; align-items: center; gap: 7px; }
 .review-toolbar { gap: 16px; }
-.review-toolbar > div { border-radius: 20px; background: #4e7cba17; box-shadow: var(--glass-inset); padding: 4px; margin-right: auto; }
-.review-toolbar button { padding: 6px 12px; border-radius: 16px; font-weight: 600; }
-.review-toolbar button[aria-pressed=true] {
-  background: var(--glass-control);
-  color: var(--brand-deep);
-  box-shadow: var(--glass-raised);
-}
+.review-toolbar > div { border-radius: 9px; background: var(--soft); border: 1px solid var(--edge); padding: 3px; margin-right: auto; }
+.review-toolbar button { padding: 6px 12px; border-radius: 6px; font-weight: 600; }
+.review-toolbar button:hover { color: var(--brand); }
+.review-toolbar button[aria-pressed=true] { color: white; background: var(--brand); }
 .review-toolbar label { color: var(--brand-deep); font-weight: 600; cursor: pointer; }
 .review-toolbar input { accent-color: var(--brand); width: 16px; height: 16px; }
 .review-body {
@@ -47,9 +44,8 @@ dialog:has(.schedule-review) h2 { white-space: nowrap; overflow: hidden; text-ov
 }
 .review-preview, .review-audit {
   border: 1px solid var(--edge);
-  background: #ffffff64;
-  box-shadow: var(--glass-inset);
-  border-radius: 18px;
+  background: white;
+  border-radius: 9px;
   overflow: hidden;
 }
 .review-preview { --clock-width: 78px; --line: var(--edge); }
@@ -60,7 +56,7 @@ dialog:has(.schedule-review) h2 { white-space: nowrap; overflow: hidden; text-ov
 .review-audit { padding: 16px; overflow-wrap: anywhere; }
 .review-audit header, .review-credits div, .review-gaps > div { justify-content: space-between; }
 .review-audit h3 { font-size: 16px; font-weight: 700; color: var(--ink); }
-.review-audit header span { padding: 3px 7px; color: var(--brand); font-size: 12px; background: var(--mint); border-radius: 12px; }
+.review-audit header span { padding: 3px 7px; color: var(--brand); font-size: 12px; background: var(--mint); border-radius: 6px; }
 .review-audit header span[data-risk=true] { color: #a14e15; background: #fff1dc; }
 .review-stats { margin-block: 14px; padding: 12px 0; font-size: 12px; }
 .review-stats > div { padding-left: 14px; }
@@ -71,10 +67,10 @@ dialog:has(.schedule-review) h2 { white-space: nowrap; overflow: hidden; text-ov
 .review-gaps, .review-issues, .review-unknown {
   margin-top: 10px;
   padding: 11px 12px;
-  background: #fff4dfce;
+  background: #fff7e5;
   color: #884e0b;
-  border-radius: 13px;
-  box-shadow: inset 0 0 0 1px #cf89352b;
+  border-radius: 8px;
+  border: 1px solid #f7dfb4;
 }
 .review-gaps h4, .review-issues h4 { color: inherit; }
 .review-gaps > div { flex-wrap: wrap; gap: 2px 8px; }
@@ -113,10 +109,9 @@ dialog:has(.schedule-review) h2 { white-space: nowrap; overflow: hidden; text-ov
 .schedule-review footer input {
   width: clamp(180px, 17vw, 280px);
   border: 1px solid var(--control-edge);
-  border-radius: 18px;
+  border-radius: 7px;
   padding: 7px 12px;
-  background: var(--glass-control);
-  box-shadow: var(--glass-inset);
+  background: white;
 }
 @media (max-width: 1150px), (max-height: 740px) {
   .pin-bar:has([data-action=generate-schedule]) { padding-block: 6px; }

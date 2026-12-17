@@ -5,6 +5,7 @@ import type { JwxsAuth } from './jwxs/auth'
 import type { JwxsCrawler } from './jwxs/crawler'
 import { PlanFileError } from './planBackup'
 import { openPlanFile, savePlanFile } from './planFiles'
+import { checkForUpdates } from './updates'
 
 type RequestName = Exclude<keyof PlannerApi, 'onSyncProgress'>
 type Handler<K extends RequestName> = (
@@ -50,6 +51,7 @@ export function registerIpc(
     })
   }
 
+  handle('checkForUpdates', () => checkForUpdates())
   handle('health', () => db.health())
   handle('getCurrentSemester', () => db.getCurrentSemester())
   handle('getDictionaries', () => db.getDictionaries())

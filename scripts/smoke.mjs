@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import electron from 'electron'
+import pkg from '../package.json' with { type: 'json' }
 
 // Node owns the temporary profile until Electron has released all file handles.
 function launch() {
@@ -122,6 +123,7 @@ function makeCatalog(fixture) {
 // The first 60 sections include two courses with two sections each. The rest
 // share names with planned courses but must stay outside the results.
 const plannedSections = 60
+const nextVersion = (Number(pkg.version.split('.')[0]) + 1) + '.0.0'
 
 // Install the intercept before any renderer code runs, so a startup probe also fails the test.
 function installOfflineFixtures(win) {
@@ -146,6 +148,14 @@ function installOfflineFixtures(win) {
   assert.notEqual(store, page.session)
   page.session.enableNetworkEmulation({ offline: true })
   store.enableNetworkEmulation({ offline: true })
+  const updates = []
+  page.session.protocol.handle('https', request => {
+    updates.push(request.url)
+    if (updates.length === 1) return new Response(null, { status: 503 })
+    return Response.json({
+      tag_name: 'v' + (updates.length === 2 ? nextVersion : pkg.version), draft: false, prerelease: false
+    })
+  })
   let requests = 0
   store.protocol.handle('http', async request => {
     requests++
@@ -177,7 +187,36 @@ function installOfflineFixtures(win) {
     return new Response(cookies.some(c => c.name === 'JSESSIONID' && c.value === 'valid')
       ? html : '<title>登录</title>')
   })
-  return { store, origin, index, requests: () => requests }
+  return { store, origin, index, updates, requests: () => requests }
+}
+
+async function checkUpdates(page, offline) {
+  assert.deepEqual(offline.updates, [], '启动时不自动检查更新')
+  const href = await runInPage(page, async (waitFor, current, latest) => {
+    const find = selector => document.querySelector(selector)
+    find('[data-action="check-updates"]').click()
+    await waitFor(() => find('dialog [data-action="retry-update"]') &&
+      find('dialog').innerText.includes(current), '检查更新失败后显示当前版本和重试入口')
+    find('[data-action="retry-update"]').click()
+    await waitFor(() => find('dialog')?.innerText.includes(latest), '重试后发现新版本')
+    return find('dialog a[data-action="open-release"][target="_blank"]').href
+  }, pkg.version, nextVersion)
+  assert.equal(href, pkg.githubUrl + '/releases/latest')
+  await captureWorkbench(page, 'smoke-update')
+  await runInPage(page, async waitFor => {
+    const close = async () => {
+      document.querySelector('dialog [aria-label="关闭"]').click()
+      await waitFor(() => !document.querySelector('dialog'), '关闭更新窗口')
+    }
+    await close()
+    document.querySelector('[data-action="check-updates"]').click()
+    await waitFor(() => document.querySelector('dialog')?.innerText.includes('已是最新版本'), '再次检查当前版本')
+    await close()
+  })
+  const endpoint = 'https://api.github.com/repos' + new URL(pkg.githubUrl).pathname + '/releases/latest'
+  assert.deepEqual(offline.updates, [endpoint, endpoint, endpoint])
+  assert.equal(offline.requests(), 0, '检查更新不访问教务')
+  console.log('Manual update check, retry, release link and current version passed')
 }
 
 // The temporary profile has a real partition and cookie jar, but no upstream network.
@@ -1233,7 +1272,7 @@ async function checkWindow() {
         assert.equal(offline.requests(), 0, '空库启动不应自动访问教务')
         assert.equal(result.isolated, true)
         assert.deepEqual(result.methods, [
-          'health', 'getCurrentSemester', 'getDictionaries', 'getBellSchedule', 'listCourses',
+          'health', 'checkForUpdates', 'getCurrentSemester', 'getDictionaries', 'getBellSchedule', 'listCourses',
           'listPlans', 'createPlan', 'createSchedule', 'clonePlan', 'renamePlan', 'deletePlan',
           'getPlanItems', 'addPlanItem', 'removePlanItem', 'exportPlanPng', 'exportPlanJson', 'importPlanJson',
           'getSessionStatus', 'openLoginWindow', 'loginWithCookie', 'logout',
@@ -1254,6 +1293,7 @@ async function checkWindow() {
         assert.equal(result.empty, true)
         await captureWorkbench(page, 'smoke-start')
         console.log('Electron', process.versions.electron, 'Node', process.versions.node, result)
+        await checkUpdates(page, offline)
         await checkSession(win, offline)
         await checkTrainingPlan(page, offline)
         await checkWorkbench(win, offline)

@@ -236,7 +236,12 @@ export interface SyncProgress {
   elapsedMs: number
 }
 
+export type UpdateResult =
+  | { status: 'available' | 'current', latestVersion: string }
+  | { status: 'error', reason: 'network' | 'rate-limit' | 'invalid' }
+
 export interface PlannerApi {
+  checkForUpdates(): Promise<UpdateResult>
   health(): Promise<DatabaseHealth>
   getCurrentSemester(): Promise<Semester | null>
   getDictionaries(): Promise<DictionaryEntry[]>
@@ -267,6 +272,7 @@ export interface PlannerApi {
 }
 
 export const channels = {
+  checkForUpdates: 'app:check-for-updates',
   health: 'db:health',
   getCurrentSemester: 'db:semester',
   getDictionaries: 'db:dictionaries',

@@ -46,11 +46,10 @@
   width: 100%;
   margin-top: 9px;
   text-align: left;
-  border: 1px solid #ffffffb5;
-  border-radius: 15px;
+  border: 1px solid transparent;
+  border-radius: 9px;
   padding: 10px 12px;
-  background: linear-gradient(130deg, #ffffff96, transparent), color-mix(in srgb, var(--tint) 90%, transparent);
-  box-shadow: var(--glass-raised);
+  background: var(--tint);
 }
 button.report-card:is(:hover,[aria-pressed=true]) { border-color: var(--issue-color); }
 button.report-card[aria-pressed=true] { box-shadow: inset 3px 0 var(--issue-color); }
@@ -76,9 +75,8 @@ dialog:has(> .plan-detail-body) h2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px 15px;
   padding: 12px 14px;
-  background: #ffffff7a;
-  box-shadow: var(--glass-inset);
-  border-radius: 15px;
+  background: var(--soft);
+  border-radius: 9px;
 }
 .plan-detail-body dl > div, .plan-detail-body li {
   display: grid;

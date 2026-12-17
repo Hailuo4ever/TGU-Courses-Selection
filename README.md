@@ -2,6 +2,10 @@
 
 [下载 Windows x64 免安装版](https://github.com/Hailuo4ever/TGU-Courses-Selection/releases/latest)
 
+**检查更新**　从 v0.2.0 起，点击左上角 GitHub 旁的“检查更新”，即可查看当前版本和可用的新版本。仅在点击时查询 GitHub 正式发布版，无需登录教务。若检查失败，可重试或直接查看发布页。
+
+**升级**　下载新版 `win-x64.zip`，退出旧版，完整解压到新文件夹，双击 `TGU-Courses-Selection.exe`。同一 Windows 账户下会继续使用已保存的本地课表。应用不会自动下载或安装更新。
+
 ![课程检索与全学期课表](docs/screenshots/planner.png)
 
 ## 主要功能

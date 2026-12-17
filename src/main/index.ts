@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, shell } from 'electron'
-import { productName, repositoryUrl } from '../shared/branding'
+import { productName, releaseUrl, repositoryUrl } from '../shared/branding'
 import { CourseDatabase } from './db'
 import { registerIpc } from './ipc'
 import { JwxsAuth } from './jwxs/auth'
@@ -29,7 +29,7 @@ function createWindow(): BrowserWindow {
     height: 860,
     minWidth: 1024,
     minHeight: 680,
-    backgroundColor: '#c7dfff',
+    backgroundColor: '#eff8f2',
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
@@ -39,8 +39,8 @@ function createWindow(): BrowserWindow {
     }
   })
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (repositoryUrl && url === repositoryUrl) {
-      void shell.openExternal(repositoryUrl).catch(error => console.error('无法打开 GitHub 仓库', error))
+    if (url === repositoryUrl || url === releaseUrl) {
+      void shell.openExternal(url).catch(error => console.error('无法打开 GitHub 页面', error))
     }
     return { action: 'deny' }
   })
