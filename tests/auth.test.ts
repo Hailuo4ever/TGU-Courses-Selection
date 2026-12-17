@@ -12,6 +12,10 @@ vi.mock('electron', () => ({
 
 const origin = 'http://jwxs.tiangong.edu.cn'
 const html = readFileSync(new URL('./fixtures/index.html', import.meta.url), 'utf8')
+const semesters = [
+  { zxjxjhh: '2026-2027-1-1', zxjxjhm: '2026-2027学年秋' },
+  { zxjxjhh: '2025-2026-2-1', zxjxjhm: '2025-2026学年春' }
+]
 const home = origin + '/student/home'
 const expired = () => new Response(null, { status: 302, headers: { Location: '/login' } })
 
@@ -55,7 +59,7 @@ describe('手动 Cookie 登录', () => {
     expect(fetch).not.toHaveBeenCalled()
     fetch.mockResolvedValueOnce(new Response('<header>欢迎您，测试姓名！</header>' + html))
     const result = await auth.loginWithCookie('Cookie: k1=a==; k2=b')
-    expect(result).toEqual({ authenticated: true, studentName: '测试姓名' })
+    expect(result).toEqual({ authenticated: true, studentName: '测试姓名', semesters })
     expect(cookies.set.mock.calls).toEqual([
       [{ url: origin, name: 'k1', value: 'a==', path: '/', httpOnly: true }],
       [{ url: origin, name: 'k2', value: 'b', path: '/', httpOnly: true }]
@@ -169,7 +173,7 @@ describe('独立教务登录窗口', () => {
     page.emit('will-redirect', { url: origin + '.example.org', isMainFrame: true, preventDefault })
     expect(preventDefault).toHaveBeenCalledTimes(2)
     page.emit('did-navigate', {}, home.replace('http:', 'https:'))
-    expect(await result).toEqual({ authenticated: true })
+    expect(await result).toEqual({ authenticated: true, semesters })
     expect(fetch).toHaveBeenCalledOnce()
     expect(child.destroy).toHaveBeenCalledOnce()
     expect(parent.listenerCount('closed')).toBe(0)
@@ -182,7 +186,7 @@ describe('独立教务登录窗口', () => {
     await new Promise(resolve => setImmediate(resolve))
     expect(child.destroy).not.toHaveBeenCalled()
     page.emit('did-navigate-in-page', {}, home + '#next', true)
-    expect(await result).toEqual({ authenticated: true })
+    expect(await result).toEqual({ authenticated: true, semesters })
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 

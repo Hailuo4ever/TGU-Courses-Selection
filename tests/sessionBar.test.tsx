@@ -1,31 +1,50 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AccountDialog } from '../src/renderer/src/session/AccountDialog'
 import { SessionBar } from '../src/renderer/src/session/SessionBar'
-import { observeSync, progressPercent, sessionIssue } from '../src/renderer/src/session/sync'
-import type { SyncProgress } from '../src/shared/types'
+import { SemesterPicker } from '../src/renderer/src/session/SyncButton'
+import { observeSync, progressPercent, sessionIssue, trainingPlanSummary } from '../src/renderer/src/session/sync'
+import type { SyncProgress, TrainingPlan } from '../src/shared/types'
 
 describe('教务同步栏', () => {
-  it('无缓存时提示首次同步，有缓存时仅依靠本地学期就能展示状态', () => {
-    const onSynced = vi.fn()
-    const empty = renderToStaticMarkup(<SessionBar semester={null} onSynced={onSynced} />)
+  it('未登录只展示本地课表学期，登录后要求手动选择，确认后可再切换', () => {
+    const props = { view: 'planner' as const, session: null, onConnect: vi.fn(), onView: vi.fn(),
+      currentTerm: null, onChoose: vi.fn() }
+    const empty = renderToStaticMarkup(<SessionBar semester={null} {...props} />)
     expect(empty).toContain('尚未同步本地课程')
     expect(empty).toContain('连接教务账号')
     const semester = {
       zxjxjhh: '2026-2027-1-1', zxjxjhm: '2026-2027学年秋', total_courses: 2725,
       is_current: true, synced_at: '2026-12-16T03:17:00.000Z'
     }
-    const cache = renderToStaticMarkup(<SessionBar semester={semester} onSynced={onSynced} />)
+    const cache = renderToStaticMarkup(<SessionBar semester={semester} {...props} />)
     expect(cache).toContain(semester.zxjxjhm)
-    expect(cache).toContain(semester.zxjxjhh)
     expect(cache).toContain(semester.synced_at)
-    expect(cache).toContain('2,725 个教学班')
+    expect(cache).not.toContain('2,725 个教学班')
     expect(cache).not.toContain('教务已连接')
-    expect(onSynced).not.toHaveBeenCalled()
+    const connected = { ...props, semester, session: { authenticated: true } }
+    const pending = renderToStaticMarkup(<SessionBar {...connected} />)
+    expect(pending).toContain('选择当前学期')
+    expect(pending).not.toContain(semester.zxjxjhm)
+    expect(renderToStaticMarkup(<SessionBar {...connected} currentTerm={semester.zxjxjhh} />))
+      .toContain(semester.zxjxjhm)
+  })
+
+  it('未确认时即使有缓存也不预选，教务没有提供学期时提示重新检测', () => {
+    const term = { zxjxjhh: '2026-2027-1-1', zxjxjhm: '2026-2027学年秋' }
+    const props = { cachedTerm: term.zxjxjhh, currentTerm: null, hasPlan: false, onDismiss: vi.fn(), onConfirm: vi.fn() }
+    const html = renderToStaticMarkup(<SemesterPicker {...props} options={[term]} />)
+    expect(html).toContain('请选择学期')
+    expect(html).toContain(term.zxjxjhm + '（已同步）')
+    expect(html).toMatch(/data-action="confirm-term" disabled/)
+    expect(renderToStaticMarkup(<SemesterPicker {...props} options={[]} />)).toContain('重新检测当前会话')
   })
 
   it.each([
     ['AUTH_EXPIRED', '失效'],
     ['SYNC_CANCELLED', '取消'],
+    ['SEMESTER_UNAVAILABLE', '可选学期'],
+    ['TRAINING_PLAN_INVALID', '个人培养方案'],
     ['URP_203 教务业务错误或无访问权限', '账号权限'],
     ['AUTH_BUSY', '登录或注销'],
     ['SYNC_BUSY', '正在运行'],
@@ -39,6 +58,40 @@ describe('教务同步栏', () => {
 
   it('未知 IPC 异常不回显潜在敏感内容', () => {
     expect(sessionIssue(new Error('Cookie: sample=demo')).message).not.toContain('sample')
+  })
+})
+
+describe('个人培养方案抓取', () => {
+  it('只在已连接的账号弹窗显示手动抓取入口', () => {
+    const dialog = (authenticated: boolean) => renderToStaticMarkup(
+      <AccountDialog session={{ authenticated }} onChange={vi.fn()} onClose={vi.fn()} />
+    )
+    expect(dialog(false)).not.toContain('抓取个人培养方案')
+    expect(dialog(true)).toContain('抓取个人培养方案')
+    expect(dialog(true)).not.toContain('取消抓取')
+  })
+
+  it('核对实际条数和教务概览，不将候选课总学分当作要求总学分，也不显示课程明细', () => {
+    const plan: TrainingPlan = {
+      name: '示例培养方案', reportedCourseCount: 2, reportedCredits: 500,
+      groups: [], termMinimums: [], guidance: null,
+      courses: [{ groupId: '1', kch: '001', kcm: '示例课程', xf: 2, termName: null, attribute: null, status: null }]
+    }
+    const partial = trainingPlanSummary(plan)
+    expect(partial).toContain(plan.name)
+    expect(partial).toContain('1 条课程记录')
+    expect(partial).toContain('教务概览显示 2 门')
+    expect(partial).toContain('部分课程属性未知')
+    expect(partial).not.toMatch(/示例课程|500|要求总学分/)
+    const summary = trainingPlanSummary({
+      ...plan, reportedCourseCount: 1,
+      guidance: {
+        requiredCredits: 160,
+        terms: [{ zxjxjhh: '1', zxjxjhm: '秋', studyCredits: null, studyCount: null, courses: [] }]
+      }
+    })
+    expect(summary).toContain('要求总学分 160')
+    expect(summary).not.toMatch(/不一致|未知/)
   })
 })
 

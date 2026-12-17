@@ -25,7 +25,8 @@ interface OverviewProps extends PlanControls {
   diagnosing: boolean
   onDiagnostics: () => void
   highlight: ConflictReport | null
-  onAlternatives: (kch: string) => void
+  onAlternatives?: (kch: string) => void
+  onAudit?: () => void
 }
 
 function RiskSummary({ summary, diagnosing, onDiagnostics }: Pick<OverviewProps,
@@ -89,7 +90,7 @@ function Shelf({ summary, preview, pending, inspect, changePlan, highlight }: Sh
 
 export function PlanOverview({
   plan, summary, pending, saveFailed, changePlan, bells, dragging, highlight, onAlternatives,
-  diagnosing, onDiagnostics, plans, semester, onWeek, managePlan
+  diagnosing, onDiagnostics, plans, semester, onWeek, managePlan, onAudit
 }: OverviewProps) {
   const { isOver, setNodeRef } = useDroppable({ id: planTarget, disabled: !plan || !!pending })
   const [detail, setDetail] = useState<string | null>(null)
@@ -108,8 +109,8 @@ export function PlanOverview({
         <img src={campus} alt="" />
         <div className="plan-heading">
           {!plan && <h2><CalendarDays size={20} />我的课表</h2>}
-          <span>已选 <b>{summary.selected.length}</b> 门</span>
-          <span>共 <b>{summary.credits}</b> 学分</span>
+          <span>已选 <b>{summary.courseCount}</b> 门</span>
+          <span title="同一门课的多个班次只计一次，已修读情况请查看培养方案核对">共 <b>{summary.uniqueCredits}</b> 学分</span>
           <span data-hours={summary.hours} title={activeWeek ? `第 ${activeWeek} 周实际上课节数`
             : '全学期按教学班、星期和节次去重汇总。切换单周查看实际节数。'}>
             {activeWeek ? '本周' : '周学时'} <b>{summary.hours}</b> 节
@@ -122,6 +123,8 @@ export function PlanOverview({
             {pending ? '保存中…' : saveFailed ? <><TriangleAlert size={15} />未确认保存</>
               : <><CheckCheck size={16} aria-label="已保存到本地" /><span>已保存到本地</span></>}
           </span>}
+          {plan && onAudit && <button className="text-button audit-button" data-action="audit-schedule"
+            disabled={!!pending || !!dragging} onClick={onAudit}>核对培养方案<ChevronRight size={14} /></button>}
         </div>
         {dragging ? (
           <div className="drop-instruction" role="status">
@@ -142,7 +145,7 @@ export function PlanOverview({
       {entry && (
         <PlanDetails entry={entry} bells={bells} reports={summary.reports} pending={pending}
           onClose={() => setDetail(null)}
-          onAlternatives={code => { setDetail(null); onAlternatives(code) }}
+          onAlternatives={onAlternatives && (code => { setDetail(null); onAlternatives(code) })}
           onRemove={() => { setDetail(null); changePlan(entry.item, 'remove') }} />
       )}
     </aside>

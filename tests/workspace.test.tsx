@@ -1,6 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { CourseCard } from '../src/renderer/src/CourseCard'
 import { Checklist, checklistText } from '../src/renderer/src/Checklist'
 import { PlanOverview } from '../src/renderer/src/PlanOverview'
 import {
@@ -58,7 +57,7 @@ describe('本地工作台读取', () => {
   })
 })
 
-describe('方案概览与卡片诊断', () => {
+describe('方案概览与诊断', () => {
   const odd = {
     ...language, kxh: '01', kcm: '语言实验',
     slots: [{ ...language.slots[2], skjc: 6, skzc: '0000111111' }]
@@ -86,27 +85,25 @@ describe('方案概览与卡片诊断', () => {
       .toMatchObject({ hours: 5, credits: 7.5, duplicate: 1 })
   })
 
-  it('周次同步约束方案报告、候选徽章和详情，保留同号警告与全部有效班次', () => {
+  it('周次同步约束方案报告和详情，保留同号警告与全部有效班次', () => {
     const classes = [language, odd, next]
     const run = (week: number) => summarizePlan(new Map(classes.map(c => [sectionId(c), c])),
       classes.map(c => item(c)), week)
     expect(run(5)).toMatchObject({ activeWeek: 5, health: '有冲突', hard: 2, duplicate: 1, crossCampus: 1 })
     expect(run(6)).toMatchObject({ health: '待核对', hard: 0, duplicate: 1, crossCampus: 0, credits: 7.5 })
-    expect(run(5).statusOf(language).conflict).toBe(true)
-    expect(run(6).statusOf(language)).toEqual({ conflict: false, duplicate: ['01'], added: true })
+    expect(run(5).hasSection(language)).toBe(true)
+    expect(run(6).hasSection(language)).toBe(true)
     expect(conflictDetails(language, classes, 5)).toEqual(['与《语言实验》01 班冲突 · 第5周 · 周三 第6节'])
     expect(conflictDetails(language, classes, 6)).toEqual([])
   })
 
   it('区分已选、同号、跨校区和时间交集，允许两个同号班同时留在方案中', () => {
     const summary = summarize([language, odd, next])
-    expect(summary).toMatchObject({ credits: 7.5, hard: 2, duplicate: 1, crossCampus: 1 })
-    expect(summary.statusOf(language)).toEqual({ added: true, conflict: true, duplicate: ['01'] })
-    expect(summary.statusOf(odd)).toEqual({ added: true, conflict: true, duplicate: ['04'] })
-    expect(summary.statusOf({ ...odd, kxh: '1', slots: [] }))
-      .toEqual({ added: false, conflict: false, duplicate: ['04', '01'] })
-    expect(summary.statusOf({ ...language, zxjxjhh: 'old' }))
-      .toEqual({ added: false, conflict: false, duplicate: [] })
+    expect(summary).toMatchObject({ credits: 7.5, uniqueCredits: 4.5, courseCount: 2, hard: 2, duplicate: 1, crossCampus: 1 })
+    expect(summary.hasSection(language)).toBe(true)
+    expect(summary.hasSection(odd)).toBe(true)
+    expect(summary.hasSection({ ...odd, kxh: '1' })).toBe(false)
+    expect(summary.hasSection({ ...language, zxjxjhh: 'old' })).toBe(false)
   })
 
   it('详情只标出涉及该班的交集周和相交节次，忽略其他已选课程之间的冲突', () => {
@@ -134,18 +131,6 @@ describe('方案概览与卡片诊断', () => {
     // 两条收纳记录可直接移出，两块固定排课和两条收纳记录都能打开详情。
     expect(html.match(/data-action="remove"/g)).toHaveLength(2)
     expect(html.match(/data-action="inspect"/g)).toHaveLength(4)
-  })
-
-  it.each([null, 0, 61])('卡片展示已选人数 %s、课程号与课序号，不显示余量或满额提示', xss => {
-    const html = renderToStaticMarkup(
-      <CourseCard course={{ ...odd, xss }} summary={summarize([language])}
-        bells={[]} changePlan={vi.fn()} disabled={false} />
-    )
-    expect(html).toContain('已选人数 ' + (xss ?? '未知'))
-    expect(html).not.toMatch(/余量|满额/)
-    expect(html).toContain('[11610123 - 01]')
-    expect(html).toContain('同课程号已选 04 班')
-    expect(html).toContain('时间冲突')
   })
 
   it('按实际连续节次显示起止作息，地点字段缺失时回退到校区或待定', () => {

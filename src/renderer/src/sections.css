@@ -1,0 +1,144 @@
+.section-link { color: var(--brand); margin-left: 9px; font: 500 12px "Microsoft YaHei UI", sans-serif; }
+.section-link:hover { text-decoration: underline; }
+.picker-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--muted); }
+.pin-bar, .pin-bar strong, .pin-list, .pin-chip, .pin-chip button, .picker-index nav, .picker-count,
+.picker-courses button, .picker-heading, .picker-tools, .picker-grid label, .section-list header,
+.section-list header button, .section-time span { display: flex; align-items: center; }
+.pin-bar {
+  flex: none;
+  padding: 12px 18px;
+  gap: 18px;
+  font-size: 13px;
+  color: var(--muted);
+  min-height: 54px;
+}
+.pin-bar strong { gap: 7px; color: var(--brand-deep); font-size: 14px; }
+.pin-bar strong, .pin-bar > button, .picker-heading button { flex: none; }
+.pin-list { flex: 1; min-width: 0; gap: 7px; flex-wrap: wrap; max-height: 98px; overflow: auto; scrollbar-width: thin; }
+.pin-chip {
+  background: var(--glass-control);
+  box-shadow: var(--glass-inset);
+  border-radius: 14px;
+  color: var(--brand-deep);
+  max-width: 100%;
+}
+.pin-chip button { padding: 5px 8px; border-radius: 14px; height: 28px; }
+.pin-chip button:first-child {
+  display: block;
+  padding-right: 3px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  max-width: 260px;
+}
+.pin-chip button:hover { background: var(--mint-hover); }
+.picker-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(310px, 30vw, 420px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--gap);
+  font-size: 13px;
+  color: var(--body);
+}
+.picker-index, .picker-detail { display: flex; flex-direction: column; overflow: hidden; }
+.picker-index nav { gap: 6px; padding: 14px 14px 12px; }
+.picker-index nav button { padding: 7px 0; flex: 1; border-radius: 17px; font-weight: 600; }
+.picker-index nav button:hover { color: var(--brand); background: #ffffff73; }
+.picker-index nav button[aria-pressed=true] {
+  color: var(--brand-deep);
+  background: var(--glass-control);
+  box-shadow: var(--glass-raised);
+}
+.picker-index .study-search { margin: 0 14px; flex: none; }
+.picker-grid input[type=search] { flex: 1; }
+.picker-count { padding: 12px 16px; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--edge); }
+.picker-count, .picker-heading, .picker-tools { justify-content: space-between; gap: 10px; }
+.picker-grid label { gap: 6px; }
+.picker-grid label:has(input[type=checkbox]) { cursor: pointer; flex: none; }
+.picker-grid input[type=checkbox] { width: 14px; height: 14px; accent-color: var(--brand); }
+.picker-courses, .section-list { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; flex: 1; }
+.picker-courses { scroll-padding-block: 12%; }
+.picker-courses button {
+  justify-content: space-between;
+  width: 100%;
+  padding: 13px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--edge);
+  gap: 8px;
+}
+.picker-courses button:hover { background: #ffffff70; }
+.picker-courses button[aria-pressed=true] {
+  background: linear-gradient(105deg, #b8deff9e, #e6f4ff86);
+  box-shadow: inset 3px 0 var(--brand), inset 0 1px #ffffffb8;
+}
+.picker-courses b { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; font-size: 14px; }
+.picker-courses b svg { display: inline; color: var(--brand); margin-right: 4px; }
+.picker-courses small, .picker-heading p { font-size: 12px; display: block; margin-top: 4px; color: var(--muted); }
+.picker-courses span[data-available] { flex: none; font-size: 12px; color: #945806; }
+.picker-courses span[data-available=true], .picker-heading b { color: var(--brand); font-weight: 600; }
+.picker-heading { padding: 16px 20px 12px; }
+.picker-heading h3 { overflow-wrap: anywhere; }
+.picker-heading code, .section-list code { font-size: 13px; font-weight: 400; color: var(--muted); }
+.picker-heading p span { margin: 0 7px; }
+.picker-tools { padding: 0 20px 14px; }
+.picker-tools .study-search { margin: 0; width: min(54%, 325px); }
+.section-list { border-top: 1px solid var(--edge); padding: 14px 20px; }
+.section-list article {
+  border: 1px solid #ffffffa1;
+  background: var(--glass-control);
+  box-shadow: var(--glass-raised);
+  border-radius: 16px;
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+.section-list article + article { margin-top: 12px; }
+.section-list article[data-fixed=true] {
+  background: linear-gradient(120deg, #ecf9ffd9, #cbe7ff9e);
+  border-color: #539afb;
+}
+.section-list header { gap: 10px; font-size: 14px; color: var(--ink); }
+.section-list header b { font-weight: 600; }
+.section-list header strong { flex: none; color: var(--brand-deep); background: var(--mint); border-radius: 15px; padding: 4px 8px; }
+.section-list header button {
+  gap: 4px;
+  margin-left: auto;
+  border-radius: 16px;
+  padding: 5px 12px;
+  background: var(--glass-control);
+  box-shadow: var(--glass-inset);
+  color: var(--brand);
+  border: 1px solid var(--mint-border);
+  font-size: 13px;
+  font-weight: 600;
+  flex: none;
+}
+.section-list header button:disabled { color: #935801; background: #fff5e2; border-color: transparent; }
+.section-list header button:enabled:hover, .section-list article[data-fixed=true] header button {
+  background: var(--glass-blue);
+  border-color: transparent;
+  color: white;
+}
+.section-time { display: grid; grid-template-columns: minmax(190px, 1fr) 1fr 1.12fr; gap: 12px; margin-top: 9px; }
+.section-time span { gap: 6px; }
+.section-time small { font-size: 12px; color: var(--muted); }
+.section-time svg { color: var(--muted); flex-shrink: 0; }
+.section-list article p { margin-top: 10px; color: #8e5406; font-size: 12px; }
+.section-list details { font-size: 12px; margin-top: 10px; line-height: 1.7; }
+.section-list summary { color: var(--brand); width: fit-content; cursor: pointer; }
+.section-list .text-button { display: block; margin: 8px auto; }
+.picker-detail footer { border-top: 1px solid var(--edge); padding: 10px 20px; color: var(--muted); font-size: 12px; }
+@media (max-width: 1150px), (max-height: 740px) {
+  .study-heading { gap: 12px; }
+  .pin-bar { padding: 8px 12px; min-height: 46px; }
+  .pin-list { max-height: 63px; }
+  .picker-index nav { padding: 10px; }
+  .picker-count { padding: 10px 14px; }
+  .picker-courses button { padding: 10px 14px; }
+  .picker-heading { padding: 12px 14px 10px; }
+  .picker-tools { padding: 0 14px 10px; }
+  .section-list { padding: 10px 14px; }
+  .section-list article { padding: 9px 12px; }
+  .picker-detail footer { padding: 8px 14px; }
+}

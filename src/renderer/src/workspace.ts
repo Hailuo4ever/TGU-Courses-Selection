@@ -1,4 +1,5 @@
-import { createHardConflictChecker, detectConflicts, endPeriod } from '../../shared/conflictEngine'
+import { detectConflicts, endPeriod } from '../../shared/conflictEngine'
+import { courseTotals } from '../../shared/scheduleReview'
 import type {
   ActiveWeek, BellPeriod, CourseKey, CourseSection, CourseSlot, HardTimeConflict, PlanItem, PlannerApi
 } from '../../shared/types'
@@ -33,14 +34,15 @@ function weeklyHours(course: CourseSection, activeWeek: ActiveWeek) {
 }
 
 export function summarizePlan(
-  catalog: ReadonlyMap<string, CourseSection>, items: PlanItem[], activeWeek: ActiveWeek = null
+  catalog: ReadonlyMap<string, CourseSection>, items: PlanItem[], activeWeek: ActiveWeek = null,
+  aliases?: ReadonlyMap<string, string>
 ) {
   const entries = items.map(item => ({
     item, course: item.missing ? undefined : catalog.get(sectionId(item))
   }))
   const selected = entries.flatMap(({ course }) => course ? [course] : [])
+  const totals = courseTotals(selected, aliases)
   const reports = detectConflicts(selected, activeWeek)
-  const hasConflict = createHardConflictChecker(selected, activeWeek)
   const keys = new Set(selected.map(sectionId))
   const hard = reports.filter(r => r.type === 'HARD_TIME_CONFLICT').length
   const missing = entries.length - selected.length
@@ -51,21 +53,14 @@ export function summarizePlan(
     selected,
     reports,
     activeWeek,
+    courseCount: totals.byCourse.size,
+    uniqueCredits: totals.credits,
     hours: selected.reduce((sum, course) => sum + weeklyHours(course, activeWeek), 0),
     credits: Number(selected.reduce((sum, course) => sum + course.xf, 0).toFixed(2)),
     hard, missing, health,
     duplicate: reports.filter(r => r.type === 'DUPLICATE_COURSE_CODE').length,
     crossCampus: reports.filter(r => r.type === 'CROSS_CAMPUS_WARNING').length,
-    statusOf(course: CourseSection) {
-      const otherSections = selected.filter(c =>
-        c.zxjxjhh === course.zxjxjhh && c.kch === course.kch && c.kxh !== course.kxh
-      )
-      return {
-        added: keys.has(sectionId(course)),
-        duplicate: otherSections.map(c => c.kxh),
-        conflict: hasConflict(course)
-      }
-    }
+    hasSection: (course: CourseKey) => keys.has(sectionId(course))
   }
 }
 

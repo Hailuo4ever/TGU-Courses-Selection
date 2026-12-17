@@ -1,12 +1,24 @@
-import type { PlannerApi, SyncProgress } from '../../../shared/types'
+import type { PlannerApi, SyncProgress, TrainingPlan } from '../../../shared/types'
 
 const messages = new Map([
   ['AUTH_EXPIRED', '教务会话已失效，请重新连接教务账号后再同步。'],
   ['SYNC_CANCELLED', '已取消同步，本地课程和方案未更改。'],
+  ['SEMESTER_UNAVAILABLE', '教务可选学期已变化，请在账号中重新检测当前会话。'],
+  ['TRAINING_PLAN_INVALID', '无法识别个人培养方案，请在教务系统中核对方案完成情况。'],
   ['URP_203', '教务系统拒绝了查询，请检查账号权限或稍后重试。'],
   ['AUTH_BUSY', '正在处理教务登录或注销，请稍后重试。'],
   ['SYNC_BUSY', '已有同步任务正在运行，请等待任务结束。']
 ])
+
+export function trainingPlanSummary({ name, groups, courses, guidance, reportedCourseCount }: TrainingPlan) {
+  const lines = [name, `已抓取 ${groups.length} 个课组、${courses.length} 条课程记录。`]
+  if (guidance?.requiredCredits != null) lines.push(`要求总学分 ${guidance.requiredCredits}。`)
+  if (reportedCourseCount != null && reportedCourseCount !== courses.length) {
+    lines.push(`教务概览显示 ${reportedCourseCount} 门，与课组树的记录数不一致。`)
+  }
+  if (!guidance?.terms.length) lines.push('未获取指导性教学计划，部分课程属性未知。')
+  return lines.join('\n')
+}
 
 export function sessionIssue(error: unknown) {
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''

@@ -1,6 +1,6 @@
 # 天津工业大学教务系统（URP）实测接口与数据说明书 (`JWXS_API_SPEC.md`)
 
-> 本文说明教务课程课表页面的接口与数据结构。离线样例保留课程、学期、排课、类别与分页信息，教师姓名和工号、性别、职称、班级、人数及余量等字段统一留空。JSON 中用 `null` 表示空值。
+> 本文说明教务课程课表和个人培养方案的只读接口。课程课表样例保留课程、学期、排课、类别与分页信息，教师姓名和工号、性别、职称、班级、人数及余量等字段统一留空。培养方案样例使用虚构数据。
 
 ---
 
@@ -9,7 +9,7 @@
 - **站点基础地址**：`http://jwxs.tiangong.edu.cn`（服务器 `Tengine/3.1.0`，URP 高校教学管理与服务平台，当前线上教务内页走 HTTP 协议；代码中可将 Base URL 设为常量 `http://jwxs.tiangong.edu.cn`，Cookie 作用域匹配 `jwxs.tiangong.edu.cn`）。
 - **登录入口地址**：`http://jwxs.tiangong.edu.cn/login`
 - **认证凭据**：标准浏览器 Session Cookie（如 `JSESSIONID` 等）。`courseCurriculum` 系列只读查询接口**不需要任何自定义 Auth Header 或隐藏 CSRF Token**。
-- **标准请求头（所有 AJAX 接口统一携带）**：
+- **课程课表 AJAX 请求头**（指导计划回调使用第 6 节对应页面作为 Referer）：
   ```http
   Accept: application/json, text/javascript, */*; q=0.01
   Content-Type: application/x-www-form-urlencoded; charset=UTF-8
@@ -25,12 +25,12 @@
 
 ---
 
-## 2. 接口一：课程课表主页 HTML（提取最新学期与搜索字典）
+## 2. 接口一：课程课表主页 HTML（提取可选学期与搜索字典）
 
 - **请求**：`GET http://jwxs.tiangong.edu.cn/student/teachingResources/courseCurriculum/index`
 - **用途**：
   1. 校验当前会话是否有效；
-  2. 动态提取**当前最新学期**（严禁硬编码学期号）；
+  2. 动态提取教务可选学期，供用户确认当前学期；
   3. 动态提取教务原生的「开课院系」与「课程类别」下拉字典；
   4. （可选）从顶部栏提取当前登录学生姓名用于界面状态展示（不持久化隐私信息）。
 
@@ -39,7 +39,8 @@
    - 第 `0` 项为 `<option value="">全部</option>`。
    - **第 `1` 项（也是第一个 `value` 非空的 `<option>`，且默认带 `selected`）即为当前最新学期**！
    - 实测当前值：`value="2026-2027-1-1"`，文本 `"2026-2027学年秋"`（后续按时间倒序排列至 1998 学年）。
-   - **提取规则**：优先取 `select[name="zxjxjhh"] option[selected]`（且 `value.trim() !== ""`），若无 `selected` 属性则取第一个 `value.trim() !== ""` 的 `<option>`。
+   - 登录和检测会话成功时，`SessionStatus.semesters` 按页面顺序返回可用学期的编号与名称，跳过禁用和空值选项，按编号去重。
+   - 工作台向 `startSync(zxjxjhh)` 传入用户确认的学期号。同步前再次从主页核对可用学期，指定编号已失效时返回 `SEMESTER_UNAVAILABLE` 并保留原有缓存。旧调用未传学期号时，仍优先采用带 `selected` 的有效选项，否则取第一个有效选项。
 2. **开课院系 `<select name="kkxsh">`**：
    - 第 `0` 项为 `<option value="">全部</option>`，后续共 36 个院系选项（如 `value="01"` 文本 `"纺织"`，`value="16"` 文本 `"计算机"` 等）。
 3. **课程类别 `<select name="kclb" id="kclb">`**：
@@ -125,3 +126,29 @@
   - **晚上（Evening）**：
     - 第 9 节：`18:30 - 19:15`
     - 第 10 节：`19:25 - 20:10`
+
+---
+
+## 6. 个人培养方案
+
+使用应用内当前登录的教务会话。只在用户点击“抓取个人培养方案”后顺序执行下列查询。请求超时、有限重试和取消逻辑与课程课表共用，遇到登录重定向或登录页立即中止。所有地址相对于 `JWXS_ORIGIN`。
+
+### 6.1 方案完成情况
+
+在“综合查询 → 方案修读情况 → 方案完成情况”中打开“培养方案课程修读情况”。`GET /student/integratedQuery/planCompletion/index` 返回的 HTML 已含完整课组树，展开课组无需发起额外请求。参见[虚构的页面样例](../tests/fixtures/planCompletion.html)。
+
+| 来源 | 采集规则 |
+| --- | --- |
+| `h4.widget-title` 和概览栏 | 取方案名称、页面总门数与总学分。总门数与树中课程条数可能有差异，保留双方原值。 |
+| `#treeDemo` 的 `var zNodes` | 用 JSON 解析数组，不执行脚本。按 `id` 和 `pId` 关联课组与课程，根节点的 `pId` 为 `-1`。 |
+| 课组节点 | 从 `name` 取课组名、最低修读学分、通过学分及各项修读门数，`sfwc` 给出完成标记。最低学分为 0 时原样保存。 |
+| `flagType = kch` | 逐项提取字符串课程号、课程名、学分、可选的学期和属性。`fa-smile-o`、`fa-frown-o`、`fa-meh-o` 分别对应及格、未及格、尚未修读。缺少学期或属性时返回 `null`。 |
+| 指导教学计划完成情况表 | 只取“学期学年”和“学期要求最低学分”两列。缺失学期不补零。 |
+
+### 6.2 指导性教学计划（补充）
+
+1. `GET /student/integratedQuery/instructionPlanQuery/detail/index`。从[页面样例](../tests/fixtures/instructionPlan.html)所示的初始化调用提取数字方案号 `fajhh`，从只读回调路径提取单个动态路径段。禁止直接请求 HTML 中提供的任意 URL。
+2. `POST /student/integratedQuery/instructionPlanQuery/<动态路径段>/detail/callback`，表单参数为 `fajhh=<当前方案号>&showMode=all`。Referer 为上一步地址。实测默认的 `enrolled` 仅覆盖部分学期。使用 `all` 时仍可能缺少远期学期。
+3. 对照[虚构的响应样例](../tests/fixtures/guidance.json)，校验 `planNum`、`famc`、`showMode` 后取要求总学分 `xqzxf`。保留 `list` 各学期的学期号、名称、修读学分和门次。只取 `cjList` 中的课程号、课程名、学分和课程属性。排除计划外的 `jhwcjList`，同号课程在不同学期分别保留。
+
+补充查询不可用或方案不匹配时，返回课组树和 `guidance: null`，取消和会话失效仍会中止整次抓取。页面总学分、课组最低学分、学期修读学分和要求总学分各自独立。应用不向渲染层返回学号、分数、考试日期、会话凭据或原始响应。

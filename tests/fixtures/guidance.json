@@ -1,0 +1,48 @@
+{
+  "famc": "演示专业培养方案",
+  "planNum": "987654321012",
+  "showMode": "all",
+  "xqzxf": 120,
+  "list": [
+    {
+      "zxjxjhh": "2098-2099-2-1",
+      "zxjxjhm": "2098-2099学年春",
+      "xdxf": 2,
+      "xdmc": 1,
+      "cjList": [
+        {
+          "id": { "courseNumber": "000202" },
+          "courseName": "星光观测",
+          "credit": "2",
+          "courseAttributeName": "限选"
+        }
+      ],
+      "jhwcjList": []
+    },
+    {
+      "zxjxjhh": "2098-2099-1-1",
+      "zxjxjhm": "2098-2099学年秋",
+      "xdxf": 4.5,
+      "xdmc": 3,
+      "cjList": [
+        {
+          "id": { "courseNumber": "00A101", "studentId": "DEMO_ONLY" },
+          "courseName": "云图解读（上）",
+          "credit": "1.5",
+          "courseAttributeName": "必修",
+          "courseScore": "示例分数甲",
+          "examTime": "20990101"
+        },
+        {
+          "id": { "courseNumber": "000202" },
+          "courseName": "星光观测",
+          "credit": "2",
+          "courseAttributeName": "限选"
+        }
+      ],
+      "jhwcjList": [
+        { "id": { "courseNumber": "999001" }, "courseName": "计划外课程", "credit": "1" }
+      ]
+    }
+  ]
+}

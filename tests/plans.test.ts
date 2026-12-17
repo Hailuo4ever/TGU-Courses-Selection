@@ -19,6 +19,7 @@ function mockPlans() {
       return created
     }),
     clonePlan: vi.fn(async (_: string, name: string): Promise<Plan> => api.createPlan(name)),
+    createSchedule: vi.fn(async (name: string): Promise<Plan> => api.createPlan(name)),
     deletePlan: vi.fn(async (id: string) => {
       const idx = plans.findIndex(p => p.id === id)
       if (idx < 0) return false
@@ -36,6 +37,18 @@ function mockPlans() {
 }
 
 describe('多方案读取与切换', () => {
+  it('从预览新建课表并回读新方案，保留原课程号和课序号', async () => {
+    const { plans, api } = mockPlans()
+    const courses = [{ zxjxjhh: 'term', kch: '0001S01', kxh: '01' }]
+    const command = { type: 'schedule', name: ' 秋课表 ', syncedAt: 'time', courses } as const
+    await expect(updatePlans(api, plans, initial, command)).resolves.toMatchObject({
+      plan: { id: 'C', name: '秋课表' }, items: [{ plan_id: 'C' }]
+    })
+    expect(api.createSchedule).toHaveBeenCalledWith('秋课表', 'time', courses)
+    api.createSchedule.mockRejectedValueOnce(new Error('课程库已更新'))
+    await expect(updatePlans(api, plans, initial, command)).rejects.toThrow('课程库已更新')
+    expect(api.getPlanItems).toHaveBeenCalledTimes(1)
+  })
   it('按学期恢复记录的 ID，失效时使用第一套，空库不读取条目', async () => {
     const { api } = mockPlans()
     const remembered = vi.fn(() => 'B')

@@ -6,6 +6,7 @@ import type { SyncProgress } from '../src/shared/types'
 import { sampleCourse, sampleDetails, sampleRecord } from './fixtures'
 import databaseDetails from './fixtures/11610503-02.json'
 import poetryDetails from './fixtures/00130292-01.json'
+import guidance from './fixtures/guidance.json'
 
 const origin = 'http://jwxs.tiangong.edu.cn'
 const base = origin + '/student/teachingResources/courseCurriculum'
@@ -42,7 +43,7 @@ function pending(signal: AbortSignal) {
   })
 }
 
-// 只接受规范列出的四个只读地址，记录真实 Request 以核对表单、请求头及取消信号。
+// 只接受规范列出的只读地址，记录真实 Request 以核对表单、请求头及取消信号。
 type Route = (request: Request) => Response | Promise<Response>
 function setup(routes: Record<string, Route> = {}, options?: ConstructorParameters<typeof JwxsCrawler>[2]) {
   const handlers: Record<string, Route> = {
@@ -61,7 +62,101 @@ function setup(routes: Record<string, Route> = {}, options?: ConstructorParamete
   return { crawler, requests }
 }
 
-describe('仅手动同步最新学期', () => {
+describe('独立抓取个人培养方案', () => {
+  const root = origin + '/student/integratedQuery/'
+  const tree = root + 'planCompletion/index'
+  const guide = root + 'instructionPlanQuery/detail/index'
+  const callback = root + 'instructionPlanQuery/ExampleV1/detail/callback'
+  const planHtml = readFileSync(new URL('./fixtures/planCompletion.html', import.meta.url), 'utf8')
+  const guideHtml = readFileSync(new URL('./fixtures/instructionPlan.html', import.meta.url), 'utf8')
+  const routes = {
+    [tree]: () => new Response(planHtml),
+    [guide]: () => new Response(guideHtml),
+    [callback]: () => Response.json(guidance)
+  }
+
+  it('只请求课组树和同一方案的指导计划，不同步教学班或改动课表', async () => {
+    const { crawler, requests } = setup(routes)
+    const refresh = vi.spyOn(db, 'refreshSemester')
+    expect(requests).toHaveLength(0)
+    const plan = await crawler.fetchTrainingPlan()
+    expect(plan.courses).toHaveLength(3)
+    expect(plan.guidance?.requiredCredits).toBe(120)
+    expect(requests.map(r => [r.method, r.url])).toEqual([
+      ['GET', tree], ['GET', guide], ['POST', callback]
+    ])
+    for (const request of requests) {
+      expect(request.credentials).toBe('include')
+      expect(request.redirect).toBe('manual')
+      expect(request.cache).toBe('no-store')
+    }
+    expect(requests[2].headers.get('Referer')).toBe(guide)
+    expect(Object.fromEntries(await requests[2].formData())).toEqual({ fajhh: guidance.planNum, showMode: 'all' })
+    expect(refresh).not.toHaveBeenCalled()
+    expect(crawler.running).toBe(false)
+  })
+
+  it.each([
+    [tree, expired, 'AUTH_EXPIRED'],
+    [tree, () => new Response('<html>课组树缺失</html>'), 'TRAINING_PLAN_INVALID'],
+    [tree, () => Response.json({ status: 203 }), 'URP_203'],
+    [guide, () => new Response('<title>登录</title>'), 'AUTH_EXPIRED'],
+    [callback, expired, 'AUTH_EXPIRED']
+  ] as const)('在 %s 返回错误时中断，不用部分结果掩盖会话失效', async (url, handle, error) => {
+    const { crawler, requests } = setup({ ...routes, [url]: handle })
+    await expect(crawler.fetchTrainingPlan()).rejects.toThrow(error)
+    expect(requests.at(-1)?.url).toBe(url)
+    expect(crawler.running).toBe(false)
+  })
+
+  it('指导计划入口不符合固定路径时不发出回调，保留主页面数据', async () => {
+    const { crawler, requests } = setup({
+      ...routes, [guide]: () => new Response(guideHtml.replace('ExampleV1', '../other'))
+    })
+    const plan = await crawler.fetchTrainingPlan()
+    expect(plan.groups).toHaveLength(2)
+    expect(plan.guidance).toBeNull()
+    expect(requests).toHaveLength(2)
+  })
+
+  it('主页面遇到暂时故障时重试，指导计划与方案不符时不混入', async () => {
+    let attempts = 0
+    const { crawler } = setup({
+      ...routes, [tree]: () => ++attempts === 1 ? unavailable() : new Response(planHtml),
+      [callback]: () => Response.json({ ...guidance, famc: '其他方案' })
+    }, { retryDelayMs: 1 })
+    expect((await crawler.fetchTrainingPlan()).guidance).toBeNull()
+    expect(attempts).toBe(2)
+  })
+
+  it('抓取期间互斥，补充查询中取消时立即停止并释放锁', async () => {
+    const { crawler, requests } = setup({ ...routes, [callback]: req => pending(req.signal) })
+    const result = crawler.fetchTrainingPlan()
+    await expect(crawler.fetchTrainingPlan()).rejects.toThrow('SYNC_BUSY')
+    await expect(crawler.startSync()).rejects.toThrow('SYNC_BUSY')
+    await vi.waitFor(() => expect(requests).toHaveLength(3))
+    expect(crawler.cancelSync()).toBe(true)
+    await expect(result).rejects.toThrow('SYNC_CANCELLED')
+    expect(requests[2].signal.aborted).toBe(true)
+    expect(crawler.running).toBe(false)
+  })
+})
+
+describe('同步指定或默认学期', () => {
+  it('按所选学期请求作息、教学班及排课明细，使用教务选项中的名称入库', async () => {
+    const spring = '2025-2026-2-1'
+    const { crawler, requests } = setup({
+      [list]: () => page([{ ...sampleRecord, ZXJXJHH: spring }])
+    })
+    await expect(crawler.startSync(undefined, spring)).resolves.toMatchObject({
+      zxjxjhh: spring, zxjxjhm: '2025-2026学年春', total_courses: 1
+    })
+    expect((await requests[1].formData()).get('planNumber')).toBe(spring)
+    expect((await requests[2].formData()).get('zxjxjhh')).toBe(spring)
+    expect(new URL(requests[3].url).searchParams.get('planCode')).toBe(spring)
+    expect(db.listCourses()[0].zxjxjhh).toBe(spring)
+  })
+
   it('合并样例 A/B/C 与无排课班次，进度到达终点且仅写库一次', async () => {
     // §4 样例 B/C 的明细按规范还原。为测试字典补齐，额外构造同码跨类型和空白字段。
     const records = [
@@ -243,6 +338,12 @@ describe('同步失败时保留旧学期、课程、字典、作息和方案', (
   afterEach(() => {
     expect(db.refreshSemester).not.toHaveBeenCalled()
     expect(readAll()).toEqual(initial)
+  })
+
+  it('已选学期不再可用时不回退到默认学期，不请求作息或课程', async () => {
+    const { crawler, requests } = setup()
+    await expect(crawler.startSync(undefined, 'old')).rejects.toThrow('SEMESTER_UNAVAILABLE')
+    expect(requests.map(r => r.url)).toEqual([index])
   })
 
   it.each([

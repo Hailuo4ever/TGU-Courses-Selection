@@ -97,7 +97,7 @@ const Results = memo(function Results({
         {!rows.length && (
           <section className="panel empty-results">
             <SearchX size={26} />
-            <h3>{courses.length ? '没有符合条件的教学班' : '本学期暂无教学班'}</h3>
+            <h3>{courses.length ? '没有符合条件的教学班' : '本学期未匹配到培养方案内的课程'}</h3>
             {courses.length > 0 && (
               <button className="text-button" onClick={() => setQuery({ filters: {}, page: 1 })}>重置筛选</button>
             )}

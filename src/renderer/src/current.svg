@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" fill="none">
+  <defs>
+    <linearGradient id="water" x1="0" y1="0" x2="1" y2=".7">
+      <stop stop-color="#8ec6ff"/>
+      <stop offset=".32" stop-color="#cee9ff"/>
+      <stop offset=".68" stop-color="#d5ddff"/>
+      <stop offset="1" stop-color="#99b4fa"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fbfeff"/>
+      <stop offset="1" stop-color="#e5f8ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pool" cx=".9" cy=".95" r=".92">
+      <stop stop-color="#d3fdff"/>
+      <stop offset=".44" stop-color="#77d8fa"/>
+      <stop offset=".88" stop-color="#629cf5"/>
+      <stop offset=".96" stop-color="#97d8ff"/>
+      <stop offset="1" stop-color="#d9ffff"/>
+    </radialGradient>
+    <linearGradient id="fold" x2=".75" y2=".65">
+      <stop stop-color="#78efe8"/>
+      <stop offset=".4" stop-color="#68b4ff"/>
+      <stop offset=".78" stop-color="#aaeaff"/>
+      <stop offset=".95" stop-color="#e3feff"/>
+      <stop offset="1" stop-color="#87bdff"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x1=".36" y1="1" x2=".66" y2=".04">
+      <stop stop-color="#46a6ff"/>
+      <stop offset=".24" stop-color="#89ecff"/>
+      <stop offset=".5" stop-color="#e8faff"/>
+      <stop offset=".84" stop-color="#a6a2fa"/>
+      <stop offset="1" stop-color="#798df0"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="white" stop-opacity=".1"/>
+      <stop offset=".38" stop-color="white" stop-opacity=".98"/>
+      <stop offset=".64" stop-color="#c2fbff" stop-opacity=".25"/>
+      <stop offset=".92" stop-color="white"/>
+    </linearGradient>
+    <path id="flow" d="M-96 970C180 711 414 921 668 519S1150 117 1340 186Q1550 267 1700 11"/>
+    <path id="arc" d="M-90 136C230 527 620 222 652 -86"/>
+  </defs>
+  <path fill="url(#water)" d="M0 0h1600v1000H0z"/>
+  <ellipse fill="url(#light)" cx="747" cy="130" rx="625" ry="468"/>
+  <path d="M-90 136C230 527 620 222 652 -86H-90Z" fill="url(#fold)"/>
+  <use href="#arc" stroke="white" stroke-width="3" opacity=".68"/>
+  <use href="#arc" stroke="white" stroke-width="30" transform="translate(-5 -42)" opacity=".18"/>
+  <use href="#arc" stroke="url(#edge)" stroke-width="1.8" transform="translate(-5 -57)"/>
+  <path d="M-96 970C180 711 414 921 668 519S1150 117 1340 186Q1550 267 1700 11V1100H-96Z" fill="url(#ribbon)"/>
+  <use href="#flow" stroke="url(#edge)" stroke-width="4"/>
+  <use href="#flow" transform="translate(16 32)" stroke="url(#edge)" stroke-width="55" opacity=".28"/>
+  <use href="#flow" transform="translate(16 60)" stroke="url(#edge)" stroke-width="2.5"/>
+  <ellipse fill="url(#light)" cx="853" cy="574" rx="519" ry="390"/>
+  <path d="M320 1090C620 494 1052 1160 1444 451Q1565 235 1700 286V1090Z"
+    fill="url(#pool)" stroke="url(#edge)" stroke-width="5"/>
+  <path d="M550 1090C801 633 1223 1155 1500 480Q1585 277 1700 324"
+    stroke="url(#edge)" stroke-width="75" opacity=".25"/>
+  <path d="M550 1034C801 610 1178 1130 1462 485Q1560 259 1700 292"
+    stroke="url(#edge)" stroke-width="2"/>
+  <ellipse fill="url(#light)" cx="281" cy="664" rx="365" ry="415" opacity=".63"/>
+</svg>

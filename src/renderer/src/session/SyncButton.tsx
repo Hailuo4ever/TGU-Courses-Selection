@@ -1,14 +1,59 @@
 import { useEffect, useRef, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
-import type { SyncProgress } from '../../../shared/types'
+import { LoaderCircle, RefreshCw } from 'lucide-react'
+import type { SemesterOption, SyncProgress, TrainingPlan } from '../../../shared/types'
 import { Dialog, primary, secondary } from './Dialog'
 import { observeSync, phaseLabel, progressPercent, sessionIssue } from './sync'
 
 interface SyncButtonProps {
   disabled?: boolean
+  currentTerm: string | null
+  cachedTerm?: string
+  options: SemesterOption[] | null
+  hasPlan: boolean
+  onChoose: (term: string, plan?: TrainingPlan) => void
+  onDismiss: () => void
   onSynced: () => Promise<void>
   onExpired: () => void
   onConnect: () => void
+}
+
+export function SemesterPicker({ options, cachedTerm, currentTerm, hasPlan, onDismiss, onConfirm }: {
+  options: SemesterOption[]
+  cachedTerm?: string
+  currentTerm: string | null
+  hasPlan: boolean
+  onDismiss: () => void
+  onConfirm: (term: string) => void
+}) {
+  const [term, setTerm] = useState(currentTerm ?? '')
+  const cached = term === cachedTerm
+  return (
+    <Dialog title="选择当前学期" onClose={onDismiss}>
+      {options.length ? <form onSubmit={event => {
+        event.preventDefault()
+        if (term) onConfirm(term)
+      }}>
+        <select name="currentTerm" aria-label="当前学期" required autoFocus
+          className="h-10 w-full rounded-lg border border-(--control-edge) bg-white px-3"
+          value={term} onChange={event => setTerm(event.target.value)}>
+          <option value="" disabled>请选择学期</option>
+          {options.map(option => <option key={option.zxjxjhh} value={option.zxjxjhh}>
+            {option.zxjxjhm || option.zxjxjhh}{option.zxjxjhh === cachedTerm ? '（已同步）' : ''}
+          </option>)}
+        </select>
+        <p className="mt-3 text-[13px] leading-6 text-(color:--body)">
+          {hasPlan ? '使用已打开的培养方案，' : '确认后将读取个人培养方案，'}列出所选学期开设的方案内课程。
+          {term && !cached && cachedTerm && '同步会替换本地课程库，已保存的课表会保留。'}
+        </p>
+        <div className="mt-5 flex justify-end gap-2.5">
+          <button type="button" className={secondary} onClick={onDismiss}>取消</button>
+          <button type="submit" className={primary} data-action="confirm-term" disabled={!term}>
+            {term && !cached ? '确认并同步课程' : '确认'}
+          </button>
+        </div>
+      </form> : <p role="alert">教务系统没有返回可选学期，请稍后重新检测当前会话。</p>}
+    </Dialog>
+  )
 }
 
 function elapsedTime(ms: number) {
@@ -16,7 +61,10 @@ function elapsedTime(ms: number) {
   return Math.floor(seconds / 60) + ' 分 ' + (seconds % 60) + ' 秒'
 }
 
-export function SyncButton({ disabled, onSynced, onExpired, onConnect }: SyncButtonProps) {
+export function SyncButton({
+  disabled, currentTerm, cachedTerm, hasPlan, options, onChoose, onDismiss, onSynced, onExpired, onConnect
+}: SyncButtonProps) {
+  const [readingPlan, setReadingPlan] = useState(false)
   const [progress, setProgress] = useState<SyncProgress | null>(null)
   const [issue, setIssue] = useState<ReturnType<typeof sessionIssue> | null>(null)
   const [cancelling, setCancelling] = useState(false)
@@ -25,24 +73,34 @@ export function SyncButton({ disabled, onSynced, onExpired, onConnect }: SyncBut
   const stop = useRef<(() => void) | null>(null)
   useEffect(() => () => stop.current?.(), [])
 
-  async function sync() {
-    if (stop.current) return
+  async function sync(term: string, mode: 'choose' | 'refresh') {
+    if (stop.current || readingPlan) return
     setCancelling(false)
     setCancelError('')
     setElapsed(0)
-    setProgress({ phase: 'index', completed: 0, total: 0, elapsedMs: 0 })
-    const start = Date.now()
     let saved = false
     try {
-      const unsubscribe = observeSync(window.api, setProgress)
-      const timer = window.setInterval(() => setElapsed(Date.now() - start), 1000)
-      stop.current = () => {
-        unsubscribe()
-        window.clearInterval(timer)
+      let plan: TrainingPlan | undefined
+      if (!hasPlan) {
+        setReadingPlan(true)
+        plan = await window.api.fetchTrainingPlan()
+        setReadingPlan(false)
       }
-      await window.api.startSync()
-      saved = true
-      await onSynced()
+      if (mode === 'refresh' || term !== cachedTerm) {
+        setProgress({ phase: 'index', completed: 0, total: 0, elapsedMs: 0 })
+        const start = Date.now()
+        const unsubscribe = observeSync(window.api, setProgress)
+        const timer = window.setInterval(() => setElapsed(Date.now() - start), 1000)
+        stop.current = () => {
+          unsubscribe()
+          window.clearInterval(timer)
+        }
+        await window.api.startSync(term)
+        saved = true
+        await onSynced()
+      }
+      // 只有培养方案与所选学期的目录都就绪后，才切换工作台。
+      if (mode === 'choose') onChoose(term, plan)
     } catch (error) {
       const failure = saved
         ? { code: 'READ', message: '课程已保存，读取本地数据失败。请重新打开应用。' }
@@ -52,6 +110,7 @@ export function SyncButton({ disabled, onSynced, onExpired, onConnect }: SyncBut
     } finally {
       stop.current?.()
       stop.current = null
+      setReadingPlan(false)
       setProgress(null)
     }
   }
@@ -72,11 +131,24 @@ export function SyncButton({ disabled, onSynced, onExpired, onConnect }: SyncBut
   const done = progress?.phase === 'done'
   return (
     <>
-      <button className={primary} data-action="sync" onClick={sync} disabled={disabled || !!progress}>
-        <RefreshCw size={15} />同步最新学期课程
-      </button>
+      {currentTerm && <button className={primary} data-action="sync" onClick={() => sync(currentTerm, 'refresh')}
+        disabled={disabled || !!progress || readingPlan}>
+        <RefreshCw size={15} />同步课程
+      </button>}
+      {options && !readingPlan && !progress && !issue && <SemesterPicker options={options}
+        cachedTerm={cachedTerm} currentTerm={currentTerm} hasPlan={hasPlan} onDismiss={onDismiss}
+        onConfirm={term => sync(term, 'choose')} />}
+      {readingPlan && <Dialog title="读取个人培养方案">
+        <div className="flex items-center gap-2">
+          <LoaderCircle className="animate-spin" size={16} /><span role="status">正在获取方案内课程…</span>
+          <button className={secondary + ' ml-auto'} onClick={cancel} disabled={cancelling}>
+            {cancelling ? '正在取消…' : '取消'}
+          </button>
+        </div>
+        {cancelError && <p role="alert" className="mt-2 text-red-700">{cancelError}</p>}
+      </Dialog>}
       {progress && (
-        <Dialog title="同步最新学期课程">
+        <Dialog title="同步学期课程">
           <div className="mb-2 flex items-center justify-between font-medium">
             <span role="status">{phaseLabel[progress.phase]}</span>
             <span className="text-(color:--brand) tabular-nums">{percent}%</span>

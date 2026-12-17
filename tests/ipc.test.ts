@@ -41,7 +41,7 @@ function setup() {
     busy: false, getSessionStatus: vi.fn(), openLoginWindow: vi.fn(),
     loginWithCookie: vi.fn(), logout: vi.fn()
   }
-  const crawler = { running: false, startSync: vi.fn(), cancelSync: vi.fn() }
+  const crawler = { running: false, fetchTrainingPlan: vi.fn(), startSync: vi.fn(), cancelSync: vi.fn() }
   vi.mocked(ipcMain.handle).mockClear()
   vi.mocked(dialog.showOpenDialog).mockReset()
   vi.mocked(dialog.showSaveDialog).mockReset()
@@ -101,6 +101,30 @@ it('拒绝来自无类型调用方的非法参数', async () => {
   expect(auth.loginWithCookie).not.toHaveBeenCalled()
 })
 
+it('批量创建课表只接收当前同步版本和教学班键，拒绝多余参数、错误类型和不合理条数', async () => {
+  const { db } = setup()
+  const course = sampleCourse()
+  const { zxjxjhh, kch, kxh } = course
+  const key = { zxjxjhh, kch, kxh }
+  db.refreshSemester({ zxjxjhh, zxjxjhm: '2026-2027学年秋', courses: [course], dictionaries: [] })
+  const syncedAt = db.getCurrentSemester()!.synced_at
+  const before = db.listPlans()
+  await expect(api.createSchedule(' ', syncedAt, [key])).rejects.toThrow('非空字符串')
+  await expect(api.createSchedule('新课表', '', [key])).rejects.toThrow('非空字符串')
+  // @ts-expect-error 不允许通过额外参数指定目标方案
+  await expect(api.createSchedule('新课表', syncedAt, [key], before[0].id)).rejects.toThrow('参数数量')
+  for (const rows of [[], Array(257).fill(key)]) {
+    await expect(api.createSchedule('新课表', syncedAt, rows)).rejects.toThrow('1–256')
+  }
+  // @ts-expect-error 数值课序号已经丢失了前导零
+  await expect(api.createSchedule('新课表', syncedAt, [{ ...key, kxh: 4 }])).rejects.toThrow('教学班键')
+  await expect(api.createSchedule('新课表', syncedAt, [course])).rejects.toThrow('教学班键')
+  expect(await api.listPlans()).toEqual(before)
+  const plan = await api.createSchedule(' 新课表 ', syncedAt, [key])
+  expect(plan).toMatchObject({ name: '新课表', zxjxjhh })
+  expect(await api.getPlanItems(plan.id)).toMatchObject([{ ...key, missing: false }])
+})
+
 it('登录使用主窗口作为父窗口，与同步互斥，注销先停止同步', async () => {
   const { auth, crawler, win } = setup()
   await api.openLoginWindow()
@@ -114,6 +138,45 @@ it('登录使用主窗口作为父窗口，与同步互斥，注销先停止同�
   await expect(api.loginWithCookie('a=b')).rejects.toThrow('SYNC_BUSY')
   await api.logout()
   expect(crawler.cancelSync).toHaveBeenCalledBefore(auth.logout)
+})
+
+it('同步只允许省略学期或传入一个有效的学期号，保留前导零', async () => {
+  const { crawler } = setup()
+  for (const invalid of ['', ' ', ' 01', 1, null, {}]) {
+    // @ts-expect-error 模拟无类型调用方
+    await expect(api.startSync(invalid)).rejects.toThrow('SEMESTER_UNAVAILABLE')
+  }
+  // @ts-expect-error 不接受额外学期
+  await expect(api.startSync('01', '02')).rejects.toThrow('SEMESTER_UNAVAILABLE')
+  expect(crawler.startSync).not.toHaveBeenCalled()
+  await api.startSync('01')
+  expect(crawler.startSync).toHaveBeenCalledWith(expect.any(Function), '01')
+})
+
+it('独立获取个人培养方案，只允许无参数调用，与登录和课程同步互斥', async () => {
+  const { auth, crawler } = setup()
+  // @ts-expect-error 渲染层不能指定教务地址或学生身份
+  await expect(api.fetchTrainingPlan('https://example.org/')).rejects.toThrow('不接受参数')
+  auth.busy = true
+  await expect(api.fetchTrainingPlan()).rejects.toThrow('AUTH_BUSY')
+  auth.busy = false
+  crawler.running = true
+  await expect(api.fetchTrainingPlan()).rejects.toThrow('SYNC_BUSY')
+  expect(crawler.fetchTrainingPlan).not.toHaveBeenCalled()
+  crawler.running = false
+  const plan = { courses: [{ kch: '00130292' }] }
+  crawler.fetchTrainingPlan.mockResolvedValue(plan)
+  await expect(api.fetchTrainingPlan()).resolves.toEqual(plan)
+  expect(crawler.fetchTrainingPlan.mock.calls).toEqual([[]])
+  expect(crawler.startSync).not.toHaveBeenCalled()
+})
+
+it('获取个人培养方案期间主窗口跳转，拒绝返回个人数据', async () => {
+  const { crawler, frame } = setup()
+  crawler.fetchTrainingPlan.mockResolvedValue({ courses: [] })
+  const pending = api.fetchTrainingPlan()
+  frame.url = 'https://example.org/'
+  await expect(pending).rejects.toThrow('拒绝')
 })
 
 it('进度只传数据，取消订阅仅移除对应监听，主窗跳转后停止推送', async () => {

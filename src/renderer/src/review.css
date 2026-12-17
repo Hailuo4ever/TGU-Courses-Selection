@@ -1,0 +1,129 @@
+.pin-bar:has([data-action=generate-schedule]) { padding-block: 9px; }
+.pin-bar > span { flex: 1; }
+.plan-heading .audit-button {
+  margin-left: auto;
+  background: var(--glass-control);
+  box-shadow: var(--glass-raised);
+  padding: 4px 9px;
+  font-weight: 600;
+  border-radius: 14px;
+  gap: 1px;
+}
+.audit-button:hover { color: var(--brand-deep); }
+dialog[open]:has(.schedule-review) {
+  display: flex;
+  flex-direction: column;
+  width: min(96vw, 1450px);
+  height: min(94vh, 980px);
+  max-width: 96vw;
+  max-height: 94vh;
+  padding: 20px 24px;
+  overflow: hidden;
+}
+dialog:has(.schedule-review) > div:first-child { margin-bottom: 10px; gap: 10px; }
+dialog:has(.schedule-review) h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.schedule-review, .review-preview { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.schedule-review { gap: 14px; font-size: 13px; color: var(--body); }
+.review-toolbar, .review-toolbar > div, .review-toolbar button, .review-toolbar label, .schedule-review footer,
+.schedule-review footer label, .review-audit header, .review-audit h4, .review-credits div,
+.review-gaps > div, .review-gaps button { display: flex; align-items: center; gap: 7px; }
+.review-toolbar { gap: 16px; }
+.review-toolbar > div { border-radius: 20px; background: #4e7cba17; box-shadow: var(--glass-inset); padding: 4px; margin-right: auto; }
+.review-toolbar button { padding: 6px 12px; border-radius: 16px; font-weight: 600; }
+.review-toolbar button[aria-pressed=true] {
+  background: var(--glass-control);
+  color: var(--brand-deep);
+  box-shadow: var(--glass-raised);
+}
+.review-toolbar label { color: var(--brand-deep); font-weight: 600; cursor: pointer; }
+.review-toolbar input { accent-color: var(--brand); width: 16px; height: 16px; }
+.review-body {
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(288px, 25vw, 350px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 16px;
+}
+.review-preview, .review-audit {
+  border: 1px solid var(--edge);
+  background: #ffffff64;
+  box-shadow: var(--glass-inset);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.review-preview { --clock-width: 78px; --line: var(--edge); }
+.review-preview .timetable-scroll { border-top: none; }
+.review-blank { margin: auto; display: grid; justify-items: center; gap: 10px; color: var(--muted); }
+.review-blank strong { color: var(--ink); font-size: 16px; }
+.review-audit, .review-table { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
+.review-audit { padding: 16px; overflow-wrap: anywhere; }
+.review-audit header, .review-credits div, .review-gaps > div { justify-content: space-between; }
+.review-audit h3 { font-size: 16px; font-weight: 700; color: var(--ink); }
+.review-audit header span { padding: 3px 7px; color: var(--brand); font-size: 12px; background: var(--mint); border-radius: 12px; }
+.review-audit header span[data-risk=true] { color: #a14e15; background: #fff1dc; }
+.review-stats { margin-block: 14px; padding: 12px 0; font-size: 12px; }
+.review-stats > div { padding-left: 14px; }
+.review-stats > div + div { border-left: 1px solid var(--control-edge); }
+.review-stats strong { display: block; margin-top: 3px; color: var(--brand-deep); font-size: 21px; }
+.review-stats small { font-size: 12px; font-weight: 500; }
+.review-audit h4 { font-size: 14px; color: var(--ink); font-weight: 650; margin-bottom: 9px; }
+.review-gaps, .review-issues, .review-unknown {
+  margin-top: 10px;
+  padding: 11px 12px;
+  background: #fff4dfce;
+  color: #884e0b;
+  border-radius: 13px;
+  box-shadow: inset 0 0 0 1px #cf89352b;
+}
+.review-gaps h4, .review-issues h4 { color: inherit; }
+.review-gaps > div { flex-wrap: wrap; gap: 2px 8px; }
+.review-gaps button, .review-gaps > div span { font-size: 12px; gap: 1px; }
+.review-gaps button:hover { text-decoration: underline; }
+.review-gaps small { margin-top: 5px; font-size: 12px; }
+.review-unknown p { padding-top: 6px; margin-top: 6px; border-top: 1px solid #f7dfb4; }
+.review-unknown summary { font-weight: 600; }
+.review-gaps > div + div, .review-issues p + p { margin-top: 7px; padding-top: 7px; border-top: 1px solid #f7dfb4; }
+.review-issues p, .review-unknown { font-size: 12px; line-height: 1.65; white-space: pre-line; }
+.review-unknown summary { cursor: pointer; }
+.review-credits, .review-groups { border-top: 1px solid var(--edge); margin-top: 15px; padding-top: 13px; }
+.review-credits div + div, .review-credits p { margin-top: 6px; }
+.review-credits b, .review-groups b { font-weight: 600; color: var(--ink); }
+.review-audit > p, .review-groups p { color: var(--muted); line-height: 1.65; font-size: 12px; }
+.review-audit > p { margin-top: 14px; }
+.review-groups > div + div { margin-top: 11px; }
+.review-groups small, .review-credits p { font-size: 12px; color: var(--brand); }
+.review-credits p[data-risk=true] { color: #99530b; }
+.review-table table { text-align: left; width: 100%; table-layout: fixed; }
+.review-table th, .review-table td { padding: 11px 13px; overflow-wrap: anywhere; border-bottom: 1px solid var(--edge); }
+.review-table thead th { position: sticky; top: 0; background: var(--soft); color: var(--muted); font-size: 12px; font-weight: 500; }
+.review-table th:first-child { width: 30%; }
+.review-table th:nth-child(3) { width: 62px; }
+.review-table th:last-child { width: 95px; }
+.review-table tbody th { color: var(--ink); font-weight: 600; }
+.review-table tr[data-active=true] { background: var(--mint); }
+.review-table small, .review-table code { display: block; margin-top: 2px; font-weight: 400; color: var(--muted); font-size: 12px; }
+.review-table td div + div { margin-top: 7px; }
+.review-table button { display: block; color: var(--brand); margin-top: 4px; }
+.review-table button:hover { text-decoration: underline; }
+.schedule-review footer { gap: 12px; flex: none; }
+.schedule-review footer span { margin-right: auto; color: var(--muted); font-size: 12px; }
+.schedule-review footer span[role=alert] { color: var(--red); }
+.schedule-review footer label, .schedule-review footer button { flex: none; }
+.schedule-review footer input {
+  width: clamp(180px, 17vw, 280px);
+  border: 1px solid var(--control-edge);
+  border-radius: 18px;
+  padding: 7px 12px;
+  background: var(--glass-control);
+  box-shadow: var(--glass-inset);
+}
+@media (max-width: 1150px), (max-height: 740px) {
+  .pin-bar:has([data-action=generate-schedule]) { padding-block: 6px; }
+  dialog[open]:has(.schedule-review) { padding: 14px 16px; }
+  .schedule-review, .review-body { gap: 10px; }
+  .review-audit { padding: 12px; }
+  .review-preview { --clock-width: 70px; }
+  .review-table th, .review-table td { padding: 8px; }
+  .plan-heading .audit-button { font-size: 12px; padding: 4px 7px; }
+}

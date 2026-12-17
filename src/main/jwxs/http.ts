@@ -1,10 +1,14 @@
 export const JWXS_ORIGIN = 'http://jwxs.tiangong.edu.cn'
 const curriculum = '/student/teachingResources/courseCurriculum'
+const guidance = '/student/integratedQuery/instructionPlanQuery'
 const paths = {
   index: curriculum + '/index',
   schedule: '/ajax/student/getSectionAndTime',
   list: curriculum + '/search',
-  details: curriculum + '/searchCurriculum/callback'
+  details: curriculum + '/searchCurriculum/callback',
+  trainingPlan: '/student/integratedQuery/planCompletion/index',
+  guidanceIndex: guidance + '/detail/index',
+  guidanceDetails: guidance + '/:token/detail/callback'
 } as const
 export const INDEX_URL = JWXS_ORIGIN + paths.index
 
@@ -47,7 +51,7 @@ async function readResponse(
   }
 }
 
-/** 仅提供规范中的四个只读资源，调用方不能传入任意网址或请求头。 */
+/** 仅提供规范中的只读资源，调用方不能传入任意网址或请求头。 */
 export class JwxsHttp {
   constructor(private readonly fetcher: JwxsFetch, private readonly timeoutMs = 15_000) {}
 
@@ -55,10 +59,27 @@ export class JwxsHttp {
     return this.request('index', {}, task)
   }
 
+  trainingPlan(task: AbortController): Promise<string> {
+    return this.request('trainingPlan', {}, task)
+  }
+
+  guidanceIndex(task: AbortController): Promise<string> {
+    return this.request('guidanceIndex', {}, task)
+  }
+
+  async guidanceDetails(token: string, fajhh: string, task: AbortController): Promise<unknown> {
+    if (!/^[\w-]+$/.test(token) || !/^\d+$/.test(fajhh)) throw new Error('TRAINING_PLAN_INVALID')
+    const body = await this.request('guidanceDetails', { fajhh, showMode: 'all' }, task, token)
+    return this.readJson(body, task)
+  }
+
   async json(
     resource: 'schedule' | 'list' | 'details', params: Record<string, string>, task: AbortController
   ): Promise<unknown> {
-    const body = await this.request(resource, params, task)
+    return this.readJson(await this.request(resource, params, task), task)
+  }
+
+  private readJson(body: string, task: AbortController): unknown {
     let json
     try {
       json = JSON.parse(body)
@@ -71,11 +92,13 @@ export class JwxsHttp {
   }
 
   private async request(
-    resource: keyof typeof paths, params: Record<string, string>, task: AbortController
+    resource: keyof typeof paths, params: Record<string, string>, task: AbortController, token = ''
   ): Promise<string> {
     task.signal.throwIfAborted()
-    const url = new URL(paths[resource], JWXS_ORIGIN)
-    const post = resource === 'schedule' || resource === 'list'
+    const url = new URL(paths[resource].replace(':token', token), JWXS_ORIGIN)
+    const post = resource === 'schedule' || resource === 'list' || resource === 'guidanceDetails'
+    const html = resource === 'index' || resource === 'trainingPlan' || resource === 'guidanceIndex'
+    const referrer = resource === 'guidanceDetails' ? JWXS_ORIGIN + paths.guidanceIndex : INDEX_URL
     const form = new URLSearchParams(params).toString()
     if (!post) url.search = form
 
@@ -94,15 +117,15 @@ export class JwxsHttp {
         credentials: 'include',
         cache: 'no-store',
         signal,
-        referrer: INDEX_URL,
+        referrer,
         headers: {
           'Cache-Control': 'no-cache, no-store',
-          ...(resource === 'index' ? { Accept: 'text/html' } : {
+          ...(html ? { Accept: 'text/html' } : {
             Accept: 'application/json, text/javascript, */*; q=0.01',
             'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
             'X-Requested-With': 'XMLHttpRequest',
             Origin: JWXS_ORIGIN,
-            Referer: INDEX_URL
+            Referer: referrer
           })
         }
       }, task)])

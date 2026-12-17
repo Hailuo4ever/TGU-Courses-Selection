@@ -1,20 +1,35 @@
 import { load, type CheerioAPI } from 'cheerio'
-import type { BellPeriod, DictionaryEntry, RawCourseRecord, SessionStatus } from '../../shared/types'
+import type { BellPeriod, DictionaryEntry, RawCourseRecord, SemesterOption, SessionStatus } from '../../shared/types'
 
 function isCoursePage($: CheerioAPI): boolean {
   return $('form[name="ktkbform"]').length > 0 && $('select[name="zxjxjhh"]').length > 0
 }
 
+function semesterOptions($: CheerioAPI) {
+  const options = new Map<string, SemesterOption>()
+  let selected: SemesterOption | undefined
+  $('select[name="zxjxjhh"] option:not(:disabled)').each((_, option) => {
+    // Cheerio 的 .attr('value') 会把无 value 的 option 文本当成值，需读取原始属性。
+    const zxjxjhh = option.attribs.value?.trim()
+    if (!zxjxjhh) return
+    const semester = options.get(zxjxjhh) ?? { zxjxjhh, zxjxjhm: $(option).text().trim() || zxjxjhh }
+    options.set(zxjxjhh, semester)
+    if (option.attribs.selected !== undefined) selected ??= semester
+  })
+  return { semesters: [...options.values()], selected }
+}
+
 export function parseSession(html: string): SessionStatus {
   const $ = load(html)
   if (!isCoursePage($)) return { authenticated: false }
+  const { semesters } = semesterOptions($)
   // 仅匹配顶部欢迎语中的姓名，不带出学号、页面内容或其他身份信息。
   const greeting = /欢迎(?:您|你)?[\s，,：:]+([\p{Script=Han}·]{2,12}?)(?:同学)?(?=[\s!！,，(（]|$)/u
   for (const header of $('header, #header, .header, .navbar, .user-info, .welcome').toArray()) {
     const studentName = greeting.exec($(header).text())?.[1]
-    if (studentName) return { authenticated: true, studentName }
+    if (studentName) return { authenticated: true, studentName, semesters }
   }
-  return { authenticated: true }
+  return { authenticated: true, semesters }
 }
 
 function dictionaryBuilder() {
@@ -30,15 +45,14 @@ function dictionaryBuilder() {
   return { entries, add }
 }
 
-export function parseIndex(html: string) {
+export function parseIndex(html: string, term?: string) {
   const $ = load(html)
   if (!isCoursePage($)) throw new Error('AUTH_EXPIRED')
 
-  // Cheerio 的 .attr('value') 会把无 value 的 option 文本当成值，需读取原始属性。
-  const options = $('select[name="zxjxjhh"] option').toArray()
-    .filter(option => option.attribs.value?.trim())
-  const semester = options.find(option => option.attribs.selected !== undefined) ?? options[0]
-  if (!semester) throw new Error('教务课程课表中没有可用学期')
+  // 登录后教务可能更换可用学期。同步时重新核对，避免选定的学期消失后覆盖为另一个学期。
+  const { semesters, selected } = semesterOptions($)
+  const semester = term === undefined ? selected ?? semesters[0] : semesters.find(s => s.zxjxjhh === term)
+  if (!semester) throw new Error(term === undefined ? '教务课程课表中没有可用学期' : 'SEMESTER_UNAVAILABLE')
 
   const dictionary = dictionaryBuilder()
   for (const type of ['kkxsh', 'kclb'] as const) {
@@ -46,11 +60,7 @@ export function parseIndex(html: string) {
       dictionary.add(type, option.attribs.value, $(option).text())
     })
   }
-  return {
-    zxjxjhh: semester.attribs.value.trim(),
-    zxjxjhm: $(semester).text().trim(),
-    dictionaries: dictionary.entries
-  }
+  return { ...semester, dictionaries: dictionary.entries }
 }
 
 export function mergeDictionaries(

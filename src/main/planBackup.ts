@@ -30,10 +30,14 @@ export function planName(name: string): string {
 }
 
 export function importedName(name: string, plans: Plan[]): string {
+  return uniquePlanName(name, plans, '导入')
+}
+
+export function uniquePlanName(name: string, plans: Plan[], label = ''): string {
   const names = new Set(plans.map(plan => plan.name))
   let candidate = name
   for (let i = 1; names.has(candidate); i++) {
-    const suffix = i === 1 ? '（导入）' : '（导入 ' + i + '）'
+    const suffix = '（' + (label ? label + (i > 1 ? ' ' + i : '') : i + 1) + '）'
     candidate = name.slice(0, maxName - suffix.length).replace(/[\uD800-\uDBFF]$/, '') + suffix
   }
   return candidate

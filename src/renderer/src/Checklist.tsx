@@ -61,7 +61,7 @@ export function Checklist({ name, summary, onClose }: {
   return (
     <Dialog title="抢课速查清单" onClose={onClose}>
       <div className="checklist-info">
-        <strong>{name}</strong> · 全学期 · {selected.length} 个教学班 · {summary.credits} 学分
+        <strong>{name}</strong> · 全学期 · {selected.length} 个教学班 · 去重后 {summary.courseCount} 门 · {summary.uniqueCredits} 学分
       </div>
       {(hard > 0 || duplicate > 0) && (
         <div className="checklist-risk" role="alert">

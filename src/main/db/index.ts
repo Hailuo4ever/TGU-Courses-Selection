@@ -6,7 +6,7 @@ import type {
   BellPeriod, CourseKey, CourseSection, CourseSlot, DatabaseHealth, DictionaryEntry,
   Plan, PlanItem, Semester, SemesterSnapshot
 } from '../../shared/types'
-import { decodeBackup, importedName, planName, PlanFileError } from '../planBackup'
+import { decodeBackup, importedName, planName, PlanFileError, uniquePlanName } from '../planBackup'
 import { courseColumns, replaceCatalog, writeSchedule } from './catalog'
 import { schema } from './schema'
 
@@ -128,6 +128,38 @@ export class CourseDatabase {
     const semester = this.getCurrentSemester()
     if (!semester) throw new Error('尚无当前学期')
     return this.insertPlan(semester.zxjxjhh, name)
+  }
+
+  createSchedule(name: string, syncedAt: string, courses: readonly CourseKey[]): Plan {
+    // 保持与方案备份的条数上限一致。只接受教学班键，课程信息以数据库为准。
+    if (!Array.isArray(courses) || !courses.length || courses.length > 256) {
+      throw new TypeError('每份课表须包含 1–256 个教学班')
+    }
+    return this.transaction(() => {
+      const semester = this.getCurrentSemester()
+      if (!semester) throw new Error('尚无当前学期')
+      if (!syncedAt || syncedAt !== semester.synced_at) throw new Error('课程库已更新，请重新核对课表。')
+      const title = uniquePlanName(planName(name.trim()), this.listPlans(semester.zxjxjhh))
+      const plan = this.insertPlan(semester.zxjxjhh, title)
+      const insert = this.db.prepare(`
+        INSERT INTO plan_items (plan_id, zxjxjhh, kch, kxh, added_at)
+        SELECT ?, zxjxjhh, kch, kxh, ? FROM courses WHERE zxjxjhh = ? AND kch = ? AND kxh = ?
+      `)
+      const seen = new Set<string>()
+      for (const key of courses) {
+        if (!key || typeof key !== 'object' || Array.isArray(key) || Object.keys(key).length !== 3 ||
+            [key.zxjxjhh, key.kch, key.kxh].some(v => typeof v !== 'string' || !v.trim() || v !== v.trim())) {
+          throw new TypeError('教学班键只能包含学期号、课程号和课序号三个非空字符串')
+        }
+        if (key.zxjxjhh !== semester.zxjxjhh) throw new Error('教学班与当前学期不一致')
+        if (seen.has(key.kch)) throw new Error('课表中存在重复课程号')
+        seen.add(key.kch)
+        if (!insert.run(plan.id, plan.created_at, key.zxjxjhh, key.kch, key.kxh).changes) {
+          throw new Error('教学班不存在，请重新核对课表。')
+        }
+      }
+      return plan
+    })
   }
 
   clonePlan(planId: string, name: string): Plan {

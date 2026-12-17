@@ -221,3 +221,84 @@
 - 更新 [工作台](../out/smoke.png)、[最小窗口](../out/smoke-min.png)、[拖拽预览](../out/smoke-preview.png)、[诊断联动](../out/smoke-diagnostics.png)、[课程详情](../out/smoke-details.png)。
 - 新增 [方案管理](../out/smoke-plans.png)、[第 5 周](../out/smoke-week-05.png)、[第 6 周](../out/smoke-week-06.png)、[当周无课的拖拽提示](../out/smoke-off-week.png)、[抢课速查清单](../out/smoke-checklist.png)、[导入导出面板](../out/smoke-files.png)。
 - 新增 [全学期 PNG](../out/smoke-poster.png) 和 [第 5 周 PNG](../out/smoke-poster-week-05.png)。
+
+## Stage 6 · 个人培养方案抓取（新选课流程第 1 步）
+
+**验收完成时间**　2026-12-17 17:15:20（北京时间，UTC+08:00）
+
+按[分步方案](./TRAINING_PLAN.md)完成只读抓取。用户登录后可在账号弹窗单独发起或取消查询。结果按来源区分课组树、学期最低要求与指导性教学计划。应用只显示摘要，关闭后清除，不写入课程库或课表。主界面选课流程、学分计算和临时固定留待后续阶段。
+
+### 验证与边界
+
+| 检查 | 结果 |
+| --- | --- |
+| 教务实测 | 经用户本人登录取回两个页面和指导计划回调。用内存中的真实响应回放抓取器，逐条核对课程号、课组数和学期数。真实响应未写入仓库。 |
+| `pnpm typecheck`、`pnpm build` | 均通过。主进程、预加载和渲染进程构建成功。 |
+| `pnpm test` | 17 个文件，275 项通过，0 项失败。覆盖课组层级、异常页面、会话失效、重试、取消、IPC 权限及数据最小化。 |
+| `pnpm smoke` | 临时用户目录和虚构数据下验证[抓取摘要](../out/smoke-training-plan.png)、请求次数和课程库未变，现有同步与课表回归通过。 |
+
+教务概览的总门数可能与课程树的记录数不同，摘要提示差异。学期或属性空缺时不推断。指导计划可能只覆盖部分学期，补充查询不可用时保留主页面结果。
+
+### 文件清单
+
+- 抓取与桥接涉及 `src/main/jwxs/{trainingPlan,crawler,http}.ts`、`src/shared/types.ts`、`src/main/ipc.ts`、`src/preload/index.ts`。
+- 手动入口涉及 `src/renderer/src/session/AccountDialog.tsx`、`src/renderer/src/session/sync.ts`。
+- 验证涉及 `tests/{trainingPlan,crawler,ipc}.test.ts`、`tests/sessionBar.test.tsx`、`tests/fixtures/{planCompletion.html,instructionPlan.html,guidance.json}`、`scripts/smoke.mjs`。
+- 说明涉及 `README.md`、`docs/TRAINING_PLAN.md`、`docs/JWXS_API_SPEC.md` 和本记录。
+
+## Stage 7 · 学期修读清单与学分要求（新选课流程第 2 步）
+
+**验收完成时间**　2026-12-17 17:35:02（北京时间，UTC+08:00）
+
+主界面新增“培养方案”，可从教务获取数据或读取已有的培养方案 JSON。按明确入学年级标注学年学期，支持手动调整年份和切换学期。清单区分必修、选修与待确认，支持搜索和隐藏已通过课程。课组树未指定学期的记录另列。学期最低要求、必修待修、选修候选、培养方案总要求和课组累计学分分别统计。
+
+### 验证与边界
+
+- `pnpm typecheck`、`pnpm build`、`git diff --check` 通过。`pnpm test` 共 20 个文件、324 项通过。
+- `pnpm smoke` 在临时目录使用虚构方案验证抓取、打开[学期清单](../out/smoke-study.png)、修改入学年份、切换秋春、未标学期、隐藏已通过、返回排课工作台和注销清除。一次运行中旧拖拽用例超时，随后两次完整运行均通过。
+- 在断网的 Electron 窗口用第一步的本地 JSON 验证年级、课程数、学分及跨学期差额，检查 1360×860 和 1024×680 两档布局。个人清单和截图未放入仓库。
+- 仅推算到学期，未推算具体开课日。培养方案在内存中使用，不写入本地课程和课表。暂时固定、匹配教学班和自动排课未实施。
+
+### 文件清单
+
+- 新增 `src/shared/{academicTerm,studyPlan,trainingSnapshot}.ts` 及 `tests/{academicTerm,studyPlan,trainingSnapshot}.test.ts`。
+- 新增 `src/renderer/src/StudyWorkspace.tsx`、`src/renderer/src/study.css`。修改同目录的 `main.tsx`、`style.css`、`session/{SessionBar,AccountDialog}.tsx`。
+- 更新 `scripts/smoke.mjs`、`tests/sessionBar.test.tsx`、`README.md`、`docs/TRAINING_PLAN.md` 和本记录。
+
+## Stage 8 · 临时固定和班次筛选（新选课流程第 3 步）
+
+**验收完成时间**　2026-12-17 17:57:58（北京时间，UTC+08:00）
+
+从学期清单选择班次。按学期和课程号匹配本地教学班，体育分项保留原号。可固定课程或具体班次、换班、放宽或解除限制。按上课周、星期和节次检验候选与所有固定课能否同时排下，提供冲突原因、可行搭配示例和跨校区连堂提示。未指定学期的方案课程也可以在目标学期单独筛选。
+
+### 验证与边界
+
+- `pnpm typecheck`、`pnpm build`、`node --check scripts/smoke.mjs`、`git diff --check` 通过。`pnpm test` 共 22 个文件、338 项通过。30 组随机小课表中 300 个候选班次的判断均与枚举结果一致。
+- `pnpm smoke` 验证[选班页面](../out/smoke-sections.png)、无缓存提示、本地导入、固定任意班、指定班次、换班和放宽、冲突与时间待定、切换学期、解除和课表无改动。首次运行中旧工作台悬停高亮检查超时，随后两次完整运行通过。
+- 在断网 Electron 窗口内只读验证本地培养方案及 2,725 个教学班，覆盖体育分项、多个固定条件、部分周次重叠及 1360×860、1024×680 布局。个人数据和预览图均未加入仓库。
+- 仅匹配已同步的最新学期。可选只表示时间兼容，跨校区提示针对展示的搭配。重新同步或更换方案后清空临时固定。本阶段不生成完整课表，不提交选课。
+
+### 文件清单
+
+- 新增 `src/shared/{sectionCatalog,sectionOptions}.ts`、`tests/{sectionCatalog,sectionOptions}.test.ts`、`src/renderer/src/SectionPicker.tsx` 和 `src/renderer/src/sections.css`。
+- 修改 `src/renderer/src/{StudyWorkspace,main,session/SessionBar}.tsx`、`src/renderer/src/style.css`、`scripts/smoke.mjs`、`README.md`、`docs/TRAINING_PLAN.md` 和本记录。
+
+## Stage 9 · 课表生成、核对与另存（新选课流程第 4 步）
+
+**验收完成时间**　2026-12-17 18:23:47（北京时间，UTC+08:00）
+
+选班页面可用固定条件生成周课表或查看班次清单，默认尝试补齐明确的待修必修课。保留指定班次，允许未锁班的课程共同调整，优先避开跨校区连堂。预览与工作台共用全学期核对，列出未排必修、重复计分、时间冲突、特殊课时和预计学分差额。确认后用 SQLite 事务新建方案，保留旧方案。课表、速查清单和 PNG 使用去重后的门数与学分。
+
+### 验证与边界
+
+- `pnpm typecheck`、`pnpm build`、`node --check scripts/smoke.mjs`、`git diff --check` 通过。`pnpm test` 共 24 个文件、359 项通过。
+- `pnpm smoke` 通过。在临时数据库核对[生成预览](../out/smoke-schedule.png)、保留指定班次、开关补齐、取消不写入、另存后切回全学期、旧方案无变化、再次核对以及原有导入导出。一次复跑在缩小旧工作台窗口后超时，禁用冒烟窗口的后台节流后完整复跑通过。
+- 独立断网窗口只读核验已同步的 2,725 个教学班和本地培养方案，检查 1360×860、1024×680 布局、指定班与选修冲突、异常短课时提示和模拟课程库版本变化后的恢复。两份示例 JSON 在独立内存数据库中验证导入、核对和导出往返一致。个人文件、截图及临时核验脚本未加入仓库。
+- 只在目标学期与本地课程库一致时生成。补齐遵循方案顺序，附加的跨校区偏好使用有限次尝试，无全局最优保证。缺项可保存为本地草稿。学分按通过估算，选课资格、余量与实际认定以教务为准，无教务选课写入。
+
+### 文件清单
+
+- 新增 `src/shared/{scheduleDraft,scheduleReview}.ts`、`tests/{scheduleDraft,scheduleReview}.test.ts`、`src/renderer/src/ScheduleReview.tsx` 和 `src/renderer/src/review.css`。
+- 修改 `src/shared/{sectionOptions,types}.ts`、`src/main/{db/index,ipc,planBackup}.ts`、`src/preload/index.ts`。
+- 修改 `src/renderer/src/{main,session/SessionBar,StudyWorkspace,SectionPicker,Planner,PlanOverview,Checklist}.tsx`、同目录的 `plans.ts`、`workspace.ts`、`poster.ts` 与 `style.css`。
+- 修改 `tests/{db,ipc,plans}.test.ts`、`tests/workspace.test.tsx`、`scripts/smoke.mjs`、`README.md`、`docs/TRAINING_PLAN.md` 和本记录。

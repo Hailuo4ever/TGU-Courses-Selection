@@ -6,6 +6,8 @@ export interface Semester {
   is_current: boolean
 }
 
+export type SemesterOption = Pick<Semester, 'zxjxjhh' | 'zxjxjhm'>
+
 export interface DictionaryEntry {
   type: 'kkxsh' | 'kclb'
   code: string
@@ -179,8 +181,51 @@ export interface DatabaseHealth {
 export interface SessionStatus {
   authenticated: boolean
   studentName?: string
+  semesters?: SemesterOption[]
   cancelled?: boolean
   reason?: string
+}
+
+export interface TrainingGroup {
+  id: string
+  parentId: string | null
+  name: string
+  minimumCredits: number
+  passedCredits: number | null
+  studiedCount: number | null
+  passedCount: number | null
+  failedCount: number | null
+  unstudiedRequiredCount: number | null
+  completed: boolean | null
+}
+
+export interface TrainingCourse {
+  groupId: string
+  kch: string
+  kcm: string
+  xf: number
+  termName: string | null
+  attribute: string | null
+  status: '已修读及格' | '已修读未及格' | '尚未修读' | null
+}
+
+export interface GuidanceTerm {
+  zxjxjhh: string
+  zxjxjhm: string
+  studyCredits: number | null
+  studyCount: number | null
+  courses: Pick<TrainingCourse, 'kch' | 'kcm' | 'xf' | 'attribute'>[]
+}
+
+/** 课组树与指导计划覆盖范围不同，按来源分别保留，不合并同号的跨学期课程。 */
+export interface TrainingPlan {
+  name: string
+  reportedCourseCount: number | null
+  reportedCredits: number | null
+  groups: TrainingGroup[]
+  courses: TrainingCourse[]
+  termMinimums: { termName: string, minimumCredits: number }[]
+  guidance: { requiredCredits: number | null, terms: GuidanceTerm[] } | null
 }
 
 export interface SyncProgress {
@@ -200,6 +245,7 @@ export interface PlannerApi {
 
   listPlans(): Promise<Plan[]>
   createPlan(name: string): Promise<Plan>
+  createSchedule(name: string, syncedAt: string, courses: CourseKey[]): Promise<Plan>
   clonePlan(planId: string, name: string): Promise<Plan>
   renamePlan(planId: string, name: string): Promise<Plan>
   deletePlan(planId: string): Promise<boolean>
@@ -214,7 +260,8 @@ export interface PlannerApi {
   openLoginWindow(): Promise<SessionStatus>
   loginWithCookie(rawCookie: string): Promise<SessionStatus>
   logout(): Promise<SessionStatus>
-  startSync(): Promise<Semester>
+  fetchTrainingPlan(): Promise<TrainingPlan>
+  startSync(zxjxjhh?: string): Promise<Semester>
   cancelSync(): Promise<boolean>
   onSyncProgress(callback: (progress: SyncProgress) => void): () => void
 }
@@ -227,6 +274,7 @@ export const channels = {
   listCourses: 'db:courses',
   listPlans: 'plans:list',
   createPlan: 'plans:create',
+  createSchedule: 'plans:create-schedule',
   clonePlan: 'plans:clone',
   renamePlan: 'plans:rename',
   deletePlan: 'plans:delete',
@@ -240,6 +288,7 @@ export const channels = {
   openLoginWindow: 'auth:open-login',
   loginWithCookie: 'auth:cookie',
   logout: 'auth:logout',
+  fetchTrainingPlan: 'jwxs:training-plan',
   startSync: 'sync:start',
   cancelSync: 'sync:cancel',
   onSyncProgress: 'sync:progress'

@@ -14,9 +14,19 @@ describe('教务课程课表主页', () => {
   it('顶部欢迎语中的姓名仅用于会话状态，无可用学期与会话过期分开处理', () => {
     const html = form + semester('<option value=" " selected>全部</option>')
     expect(parseSession('<header>欢迎您，<b>李小明</b>同学（123）</header>' + html))
-      .toEqual({ authenticated: true, studentName: '李小明' })
-    expect(parseSession('<header>欢迎，123</header>' + html)).toEqual({ authenticated: true })
+      .toEqual({ authenticated: true, studentName: '李小明', semesters: [] })
+    expect(parseSession('<header>欢迎，123</header>' + html)).toEqual({ authenticated: true, semesters: [] })
     expect(() => parseIndex(html)).toThrow('没有可用学期')
+  })
+
+  it('会话按原顺序给出可选学期，按字符串编号去重，忽略禁用和空选项', () => {
+    const html = form + semester('<option>全部</option><option value=" "></option>' +
+      '<option value=" 01 "> 甲 </option><option value="B" disabled>乙</option>' +
+      '<option value="1" selected>丙</option><option value="01">重复</option>')
+    const semesters = [{ zxjxjhh: '01', zxjxjhm: '甲' }, { zxjxjhh: '1', zxjxjhm: '丙' }]
+    expect(parseSession(html)).toEqual({ authenticated: true, semesters })
+    expect(parseIndex(html, '01')).toMatchObject(semesters[0])
+    expect(() => parseIndex(html, 'B')).toThrow('SEMESTER_UNAVAILABLE')
   })
 
   it('优先非空 selected，否则取首个有效值，忽略缺失的 value', () => {

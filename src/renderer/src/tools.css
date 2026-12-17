@@ -34,18 +34,20 @@
 .plan-tools button, .week-picker {
   height: 32px;
   flex: none;
-  border-radius: 7px;
+  border-radius: 16px;
   gap: 5px;
   padding-inline: 8px;
 }
 .plan-tools button svg { width: 15px; height: 15px; }
 .plan-tools button:disabled, .tool-list button:disabled { opacity: .5; }
-.plan-tools button:hover:enabled { color: var(--brand); background: var(--mint); }
+.plan-tools button:hover:enabled { color: var(--brand); background-color: #ffffff91; }
 .week-picker {
   gap: 0;
   padding-inline: 0;
   margin-inline: auto;
-  border: 1px solid var(--control-edge);
+  background: var(--glass-control);
+  border: 1px solid #ffffffba;
+  box-shadow: var(--glass-raised);
   color: var(--brand-deep);
 }
 .week-picker button { height: 100%; padding-inline: 6px; }
@@ -56,8 +58,13 @@
   height: 100%;
   border-inline: 1px solid var(--edge);
 }
-.plan-tools [data-action=files] { border: 1px solid var(--control-edge); }
-.plan-tools [data-action=checklist] { background: var(--mint); color: var(--brand); font-weight: 600; }
+.plan-tools [data-action=files], .plan-tools [data-action=checklist] {
+  border: 1px solid #ffffffbd;
+  background: var(--glass-control);
+  box-shadow: var(--glass-raised);
+  padding-inline: 11px;
+}
+.plan-tools [data-action=checklist] { background-color: #9aceff; color: var(--brand); font-weight: 600; }
 .plan-tools [data-action=checklist]:hover:enabled { background: var(--mint-hover); }
 .plan-toast {
   position: absolute;
@@ -69,13 +76,13 @@
   color: white;
   font-size: 13px;
   padding: 9px 15px;
-  border-radius: 9px;
-  box-shadow: 0 4px 16px #1642262b;
+  border-radius: 18px;
+  box-shadow: 0 4px 16px #14376535;
 }
 .plan-toast[role=alert] { background: #a6273a; }
 @media (max-width: 1230px) {
   .plan-tools { gap: 5px; font-size: 12px; }
-  .plan-tools button { padding-inline: 6px; gap: 4px; }
+  .plan-tools button, .plan-tools > button[data-action] { padding-inline: 6px; gap: 4px; }
   .plan-tools h2 { gap: 5px; font-size: 16px; }
   .week-picker select { width: 93px; }
 }
@@ -92,14 +99,16 @@
 .tool-list button {
   gap: 10px;
   padding: 13px;
-  border: 1px solid var(--edge);
-  border-radius: 9px;
+  border: 1px solid #ffffffb8;
+  border-radius: 15px;
+  background: var(--glass-control);
+  box-shadow: var(--glass-raised);
   color: var(--ink);
   font-weight: 600;
 }
 .tool-list button svg { width: 17px; height: 17px; }
 .tool-list button small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; }
-.tool-list button:hover:enabled { background: var(--soft); border-color: #71bd92; }
+.tool-list button:hover:enabled { background-color: var(--soft); border-color: var(--mint-border); }
 .tool-list [data-action=delete-plan], .plan-form [role=alert] { color: var(--red); }
 .plan-form { overflow-wrap: anywhere; }
 .plan-form input {
@@ -108,9 +117,15 @@
   padding: 8px 10px;
   margin-block: 7px;
   width: 100%;
-  border-radius: 7px;
+  border-radius: 12px;
+  background: var(--glass-control);
+  box-shadow: var(--glass-inset);
 }
-.plan-form [data-danger=true] { background: var(--red); }
+.plan-form .glass-button[data-danger=true] {
+  background: linear-gradient(165deg, #dc3250, var(--red));
+  border-color: #ad133755;
+  box-shadow: inset 0 1px 2px #ffffff88, 0 3px 9px #a2143929;
+}
 
 dialog[open]:has(.checklist-table) {
   width: min(94vw, 1090px);
@@ -128,7 +143,7 @@ dialog[open]:has(.checklist-table) {
   border-radius: 8px;
   margin-bottom: 14px;
 }
-.checklist-table { overflow: auto; border: 1px solid var(--edge); border-radius: 9px; scrollbar-width: thin; }
+.checklist-table { overflow: auto; border: 1px solid var(--edge); border-radius: 16px; background: #ffffff57; scrollbar-width: thin; }
 .checklist-table table { width: 100%; font-size: 13px; text-align: left; color: var(--body); table-layout: fixed; }
 .checklist-table :is(th,td) { overflow-wrap: anywhere; padding: 10px 12px; }
 .checklist-table thead th {
@@ -145,7 +160,7 @@ dialog[open]:has(.checklist-table) {
 .checklist-table th:nth-child(4) { width: 7%; }
 .checklist-table th:nth-child(5) { width: 15%; }
 .checklist-table tbody tr { border-top: 1px solid var(--edge); }
-.checklist-table tbody tr:hover { background: #f5fbf7; }
+.checklist-table tbody tr:hover { background: var(--soft); }
 .checklist-table tbody th { font-weight: 600; color: var(--ink); }
 .checklist-table td:last-child { font-size: 12px; }
 .checklist-table button {
@@ -154,8 +169,8 @@ dialog[open]:has(.checklist-table) {
   gap: 8px;
   font-weight: 600;
   color: var(--brand);
-  background: var(--mint);
-  border-radius: 6px;
+  background: #d1e8ffc4;
+  border-radius: 16px;
 }
 .checklist-table button:hover { background: var(--mint-hover); }
 .checklist-table button[data-copied=true] { background: #dff6ec; color: #007450; }

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>方案完成情况</title>
+<!-- 虚构样例。汇总栏与课组树的记录数特意不同。 -->
+<h4 class="widget-title"><i class="ace-icon"></i>演示专业培养方案</h4>
+<div class="infobox-data"><span class="infobox-data-number">4</span><div class="infobox-content">总门数</div></div>
+<div class="infobox-data"><span class="infobox-data-number">6.75</span><div class="infobox-content">总学分</div></div>
+<ul id="treeDemo" class="ztree"></ul>
+<script>
+var zNodes = [
+  {"id":"0","pId":"-1","flagType":"001","sfwc":"否","name":"<i class='ace-icon fa fa-kz blue'></i> &nbsp;演示课组(最低修读学分:4,通过学分:1.5,已修课程门数:2,已及格课程门数:1,未及格课程门数:1,必修课未修读:0)"},
+  {"id":"1","pId":"0","flagType":"002","sfwc":"是","name":"<i class='ace-icon fa fa-check-square-o green'></i> &nbsp;观察与记录(1)(最低修读学分:0,通过学分:1.5)"},
+  {"id":"2","pId":"1","flagType":"kch","flagId":"00A101","name":"<i class='ace-icon fa fa-smile-o fa-1x green'></i> &nbsp;[00A101]云图解读（上）[1.5学分,2098-2099学年秋](必修,示例分数甲(20990101))"},
+  {"id":"3","pId":"1","flagType":"kch","flagId":"000202","name":"<i class='ace-icon fa fa-frown-o fa-1x red'></i> &nbsp;[000202]星光观测[2学分,2098-2099学年秋](限选,示例分数乙(20990102))"},
+  {"id":"4","pId":"1","flagType":"kch","flagId":"003B03","name":"<i class='ace-icon fa fa-meh-o fa-1x light-grey'></i> &nbsp;[003B03]标本工作坊[1.25学分]"}
+];
+</script>
+<table>
+  <thead><tr><th>序号</th><th>学期学年</th><th>学期要求最低学分</th><th>已修读学分</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>2098-2099学年秋(两学期)</td><td>0.0</td><td>3.5</td></tr>
+    <tr><td>2</td><td>2098-2099学年春(两学期)</td><td>2.5</td><td>0</td></tr>
+  </tbody>
+</table>
+</html>

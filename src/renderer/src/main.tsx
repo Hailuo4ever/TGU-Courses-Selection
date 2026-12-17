@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { LoaderCircle, RefreshCw, TriangleAlert, X } from 'lucide-react'
-import { SessionBar } from './session/SessionBar'
+import { WorkspaceViews } from './session/SessionBar'
 import { Planner } from './Planner'
 import { PlanReadError, updatePlans, type ManagePlan } from './plans'
 import { readWorkspace, sectionId, type ChangePlan, type Workspace } from './workspace'
@@ -104,16 +104,20 @@ function App() {
 
   return (
     <div className="workbench" data-state="ready">
-      <SessionBar semester={data.semester} onSynced={reload} disabled={!!pending} />
-      {notice && (
-        <div className="plan-notice" role="status">
-          <TriangleAlert size={16} />{notice}
-          <button className="text-button" onClick={() => reload()}>重新读取</button>
-          <button className="icon-button" aria-label="关闭提示" onClick={() => setNotice('')}><X size={16} /></button>
-        </div>
-      )}
-      <Planner key={data.semester?.zxjxjhh} data={data} pending={pending} managePlan={managePlan}
-        changePlan={changePlan} saveFailed={saveFailed} />
+      <WorkspaceViews semester={data.semester} courses={data.courses} bells={data.bells}
+        onSynced={reload} disabled={!!pending} managePlan={managePlan}>
+        {(training, generation, access) => <>
+          {notice && (
+            <div className="plan-notice" role="status">
+              <TriangleAlert size={16} />{notice}
+              <button className="text-button" onClick={() => reload()}>重新读取</button>
+              <button className="icon-button" aria-label="关闭提示" onClick={() => setNotice('')}><X size={16} /></button>
+            </div>
+          )}
+          <Planner key={data.semester?.zxjxjhh + ':' + generation} training={training} data={data} access={access}
+            pending={pending} managePlan={managePlan} changePlan={changePlan} saveFailed={saveFailed} />
+        </>}
+      </WorkspaceViews>
     </div>
   )
 }

@@ -1,0 +1,260 @@
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { CalendarClock, Check, Clock3, MapPin, Pin, PinOff, Search, X } from 'lucide-react'
+import { detectConflicts } from '../../shared/conflictEngine'
+import type { StudyContext } from '../../shared/scheduleReview'
+import { pinId, sectionOptions, shortSections, type Pins, type SectionOption } from '../../shared/sectionOptions'
+import type { StudyCourse } from '../../shared/studyPlan'
+import type { BellPeriod } from '../../shared/types'
+import type { SaveSchedule } from './plans'
+import { ScheduleReview } from './ScheduleReview'
+import { formatWeeks } from '../../shared/weekBitmask'
+import { primary, secondary } from './session/Dialog'
+import { conflictDetails, formatReportWeeks, locationOf, slotClock, slotTime, when } from './workspace'
+
+interface PickerProps {
+  study: StudyContext
+  initial: string
+  onSave: SaveSchedule
+  bells: BellPeriod[]
+  pins: Pins
+  onPins: (pins: Pins) => void
+}
+
+export function SectionPicker(props: PickerProps) {
+  const { catalog, semester } = props.study
+  if (catalog.status === 'ready') return <Choices {...props} />
+  const message = {
+    missing: '请先连接教务账号，选择当前学期并同步课程，再查看该学期的班次。',
+    different: '本地课程库为' + semester?.zxjxjhm + '，与所选学期不一致。可在顶部切换当前学期并同步课程。',
+    unspecified: '请先从上方选择有开课数据的学期，再从左侧“未指定学期”中查找这些课程。'
+  }
+  return <section className="panel picker-empty" role="status">
+    <CalendarClock size={28} /><h3>暂时无法匹配班次</h3><p>{message[catalog.status]}</p>
+  </section>
+}
+
+function statusOf(options: SectionOption[], nearName: boolean) {
+  const available = options.filter(o => o.state === 'available').length
+  const blocked = options.filter(o => o.state === 'blocked').length
+  const unknown = options.length - available - blocked
+  const label = available ? available + ' 班可选' : blocked ? '无可行班次' : unknown ? '时间待定'
+    : nearName ? '课程号未匹配' : '未查到开课'
+  return { available, blocked, unknown, label, nearName }
+}
+
+function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
+  const { outline: { courses: rows }, extra, catalog } = study
+  const [review, setReview] = useState(false)
+  const [extras, setExtras] = useState(false)
+  const [chosen, setChosen] = useState(initial)
+  const [query, setQuery] = useState('')
+  const [onlyAvailable, setOnlyAvailable] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const courses = extras ? extra : rows
+  const options = useMemo(() => {
+    const codes = new Set([...courses.map(row => row.kch), ...pins.keys()])
+    const sections = Array.from(codes).flatMap(code => catalog.groups.get(code) ?? [])
+    return sectionOptions(sections, pins, catalog.aliases)
+  }, [courses, pins, catalog])
+  const names = useMemo(() => new Map([...rows, ...extra].map(row => [row.kch, row.kcm])), [rows, extra])
+  const list = useMemo(() => courses.map(row => {
+    const group = options.get(row.kch) ?? []
+    return { ...row, group, ...statusOf(group, catalog.unmatched.has(row.kch)) }
+  }), [courses, options, catalog])
+  const keyword = query.trim().toLowerCase()
+  const visible = list.filter(row => (!onlyAvailable || row.available) &&
+    [row.kcm, row.kch, ...row.groups].some(value => value.toLowerCase().includes(keyword)))
+  const active = visible.find(row => row.kch === chosen) ?? visible.find(row => row.available) ?? visible[0]
+  const selected = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const current = selected.current
+    if (!current?.parentElement) return
+    const reveal = () => current.scrollIntoView({ block: 'nearest' })
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(current.parentElement)
+    return () => observer.disconnect()
+  }, [active?.kch, extras, query, onlyAvailable])
+
+  function visit(code: string, other: boolean) {
+    setExtras(other)
+    setQuery('')
+    setOnlyAvailable(false)
+    setChosen(code)
+  }
+
+  function update(code: string, lock: string | null | undefined) {
+    const next = new Map(pins)
+    if (lock === undefined) next.delete(code)
+    else next.set(code, lock)
+    onPins(next)
+  }
+
+  return <>
+    <div className="panel pin-bar">
+      <strong><Pin size={16} />临时固定 {pins.size} 门</strong>
+      {!pins.size ? <span>固定想上的课或班次，生成课表时可自动补齐待修必修课。</span>
+        : <>
+          <div className="pin-list">
+            {[...pins].map(([code, id]) => {
+              const locked = options.get(code)?.find(o => pinId(code, o.section) === id)?.section
+              const label = locked ? locked.kcm + ' · ' + locked.kxh + ' 班' : names.get(code) + ' · 任意班'
+              return <div className="pin-chip" data-pin={code} key={code}>
+                <button title={label} onClick={() => visit(code, !rows.some(row => row.kch === code))}>{label}</button>
+                <button data-action="unpin" aria-label={'解除固定' + label} onClick={() => update(code, undefined)}>
+                  <X size={14} />
+                </button>
+              </div>
+            })}
+          </div>
+          <button className="text-button" data-action="clear-pins" onClick={() => onPins(new Map())}>
+            <PinOff size={14} />全部解除
+          </button>
+        </>}
+      <button data-action="generate-schedule" className={primary} onClick={() => setReview(true)}>
+        <CalendarClock size={16} />生成课表
+      </button>
+    </div>
+    {review && <ScheduleReview study={study} bells={bells} onClose={() => setReview(false)}
+      draft={{ pins, onSave, adjust: code => {
+        setReview(false)
+        visit(code, !rows.some(row => row.kch === code))
+      } }} />}
+    <div className="picker-grid">
+      <section className="panel picker-index">
+        <nav aria-label="课程范围">
+          <button aria-pressed={!extras} onClick={() => visit('', false)}>学期计划 · {rows.length}</button>
+          {!!extra.length && <button aria-pressed={extras} onClick={() => visit('', true)}>未指定学期 · {extra.length}</button>}
+        </nav>
+        <label className="study-search">
+          <Search size={15} /><input type="search" aria-label="查找待选课程" placeholder="课程名、课程号、课组"
+            value={query} onChange={e => setQuery(e.target.value)} />
+        </label>
+        <div className="picker-count">
+          <span aria-live="polite">{list.filter(row => row.available).length} / {list.length} 门有可选班次</span>
+          <label><input type="checkbox" checked={onlyAvailable}
+            onChange={e => setOnlyAvailable(e.target.checked)} />仅看可选</label>
+        </div>
+        <div className="picker-courses">
+          {visible.map(row => <button key={row.kch} data-pick-course={row.kch} ref={row === active ? selected : null}
+            aria-pressed={row === active} onClick={() => setChosen(row.kch)}>
+            <span>
+              <b>{pins.has(row.kch) && <Pin size={13} />}{row.kcm}</b>
+              <small><code>{row.kch}</code> · {row.kind === '待确认' ? row.kind : row.attribute} · {row.xf} 学分{row.status === '已修读及格' && ' · 已通过'}</small>
+            </span>
+            <span data-available={!!row.available}>{typeof pins.get(row.kch) === 'string' ? '已固定班次' : row.label}</span>
+          </button>)}
+          {!visible.length && <p className="study-blank">没有符合条件的课程</p>}
+        </div>
+      </section>
+      {active ? <SectionList key={active.kch} course={active} bells={bells} lock={pins.get(active.kch)}
+        showAll={showAll} setShowAll={setShowAll} choose={lock => update(active.kch, lock)} />
+        : <section className="panel picker-empty">请调整课程范围或搜索条件</section>}
+    </div>
+  </>
+}
+
+interface SectionListProps {
+  course: StudyCourse & ReturnType<typeof statusOf> & { group: SectionOption[] }
+  bells: BellPeriod[]
+  lock: string | null | undefined
+  showAll: boolean
+  setShowAll: (show: boolean) => void
+  choose: (lock?: string | null) => void
+}
+
+function SectionList({ course, bells, lock, showAll, setShowAll, choose }: SectionListProps) {
+  const { kcm, kch, xf, group, available, blocked, unknown } = course
+  const short = useMemo(() => shortSections(group.map(o => o.section)), [group])
+  const [query, setQuery] = useState('')
+  const keyword = query.trim().toLowerCase()
+  const visible = group.filter(({ state, section: s }) => (showAll || state === 'available') &&
+    [s.kcm, s.kch, s.kxh, s.teachers_norm, ...s.slots.map(slotTime)].some(value => value.toLowerCase().includes(keyword)))
+  const list = useRef<HTMLDivElement>(null)
+  const locked = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (locked.current) locked.current.scrollIntoView({ block: 'nearest' })
+    else if (list.current) list.current.scrollTop = 0
+  }, [query, showAll])
+  return <section className="panel picker-detail">
+    <div className="picker-heading">
+      <div>
+        <h3>{kcm} <code>{kch}</code></h3>
+        <p>{xf} 学分<span>·</span><b>{typeof lock === 'string' ? '另有 ' + (available - 1) + ' 个可换班次' : available + ' 个可选'}</b>
+          <span>·</span>{blocked} 个冲突<span>·</span>{unknown} 个时间待定</p>
+      </div>
+      <button className={lock === undefined ? primary : secondary} data-action="pin-course"
+        disabled={!available} onClick={() => choose(lock === null ? undefined : null)}>
+        {lock === null ? <PinOff size={15} /> : <Pin size={15} />}
+        {lock === null ? '解除固定' : lock === undefined ? '固定课程' : '放宽为任意班'}
+      </button>
+    </div>
+    {!!group.length && <div className="picker-tools">
+      <label className="study-search">
+        <Search size={15} /><input type="search" aria-label="搜索班次" placeholder="教师、班号、星期、项目"
+          value={query} onChange={e => setQuery(e.target.value)} />
+      </label>
+      <label><input type="checkbox" data-action="show-unavailable" checked={showAll}
+        onChange={e => setShowAll(e.target.checked)} />显示冲突和待定</label>
+    </div>}
+    <div className="section-list" ref={list}>
+      {!visible.length && <div className="study-blank" role="status">
+        {!group.length ? course.nearName
+          ? '本学期有相似名称的课程，但课程号不同。请向教务核实能否替代。'
+          : '本学期的课程库中未查到这门课的教学班，请核对开课通知和同步时间。'
+          : !showAll && !available ? <>{blocked ? '没有能与所有固定课程同时排下的班次。' : '教务尚未公布完整上课时间。'}
+            <button className="text-button" onClick={() => setShowAll(true)}>查看全部班次</button></>
+          : '没有匹配的班次，请调整搜索或显示条件。'}
+      </div>}
+      {visible.map(option => {
+        const s = option.section
+        const id = pinId(kch, s)
+        const fixed = id === lock
+        const enabled = option.state === 'available'
+        return <article key={id} ref={fixed ? locked : null} data-pick-section={s.kch + '-' + s.kxh}
+          data-state={option.state} data-fixed={fixed}>
+          <header>
+            <strong>{s.kxh} 班</strong>
+            <b>{s.kcm !== kcm && <>{s.kcm} · </>}{s.teachers_norm || '教师待定'}
+              {s.kch !== kch && <code> {s.kch}</code>}</b>
+            <button data-action="pin-section" disabled={!enabled} onClick={() => choose(fixed ? undefined : id)}>
+              {fixed && <Check size={14} />}
+              {!enabled ? option.state === 'blocked' ? '时间冲突' : '时间待定'
+                : fixed ? '已固定 · 解除' : typeof lock === 'string' ? '换到此班' : '固定此班'}
+            </button>
+          </header>
+          {s.slots.map((slot, i) => <div key={i} className="section-time">
+            <span><Clock3 size={14} />{slotTime(slot)} <small>{slotClock(slot, bells)}</small></span>
+            <span>{slot.zcsm || formatWeeks(slot.skzc)}</span>
+            <span><MapPin size={14} />{locationOf(slot)}</span>
+          </div>)}
+          {short.has(s) && <p>全学期只排了 {short.get(s)} 节，明显少于同课其他班，请核实是否适用。</p>}
+          <OptionNote option={option} />
+        </article>
+      })}
+    </div>
+    <footer>可选表示与其他固定课时间兼容。资格和余量以教务为准，临时固定不会修改已保存的课表。</footer>
+  </section>
+}
+
+function OptionNote({ option }: { option: SectionOption }) {
+  const { section, state, blockers, partners } = option
+  if (state === 'unknown') return <p>缺少完整的上课周次或节次，暂不能判断冲突。</p>
+  if (state === 'blocked') {
+    const detail = conflictDetails(section, blockers.slice(0, 1))[0]
+    return <p>{detail ?? '没有能让全部固定课程都避开时间冲突的组合。'}
+      {blockers.length > 1 && '，该课其余时间也冲突。'}</p>
+  }
+  if (!partners.length) return null
+  const warnings = partners.flatMap(other => detectConflicts([section, other])
+    .filter(r => r.type === 'CROSS_CAMPUS_WARNING')
+    .map(r => other.kcm + ' ' + other.kxh + ' 班 · ' + formatReportWeeks(r.weeks) + ' · ' +
+      when(r.skxq, r.startPeriod, r.endPeriod)))
+  return <>
+    {!!warnings.length && <p>此搭配需跨校区连堂，注意通行时间。{warnings.join('、')}</p>}
+    <details>
+      <summary>查看一种可行搭配</summary>
+      {partners.map(other => other.kcm + ' ' + other.kxh + ' 班').join('、')}
+    </details>
+  </>
+}

@@ -1,31 +1,59 @@
 import { useMemo, useState } from 'react'
 import { DndContext, PointerSensor, pointerWithin, useSensor, useSensors } from '@dnd-kit/core'
-import { BookOpen } from 'lucide-react'
-import type { ActiveWeek, ConflictReport, CourseSection } from '../../shared/types'
+import { BookOpen, CalendarDays, UserRound } from 'lucide-react'
+import { parseAcademicTerm } from '../../shared/academicTerm'
+import { studyContext } from '../../shared/scheduleReview'
+import { plannedSections } from '../../shared/sectionCatalog'
+import { studyTerms } from '../../shared/studyPlan'
+import type { ActiveWeek, ConflictReport, CourseSection, TrainingPlan } from '../../shared/types'
 import type { ManagePlan } from './plans'
 import { CourseSearch } from './CourseSearch'
 import { Diagnostics } from './PlanDetails'
 import { PlanOverview, planTarget } from './PlanOverview'
+import { ScheduleReview } from './ScheduleReview'
+import { primary } from './session/Dialog'
+import type { CourseAccess } from './session/SessionBar'
 import { sectionId, summarizePlan, type ChangePlan, type Workspace } from './workspace'
 
 interface PlannerProps {
   data: Workspace
+  access: CourseAccess
+  training: TrainingPlan | null
   pending: string | null
   changePlan: ChangePlan
   managePlan: ManagePlan
   saveFailed: boolean
 }
 
-export function Planner({ data, pending, changePlan, managePlan, saveFailed }: PlannerProps) {
+export function Planner({ data, access, training, pending, changePlan, managePlan, saveFailed }: PlannerProps) {
   const { semester, plan, plans, courses, items, bells, dictionaries } = data
+  const { authenticated, currentTerm, onSetup } = access
   const [activeWeek, setActiveWeek] = useState<ActiveWeek>(null)
+  // 仅限制左侧课程列表。已保存的方案、诊断及导出仍从完整的本地课程库读取。
+  const candidates = useMemo(() => {
+    if (!authenticated || !currentTerm || currentTerm !== semester?.zxjxjhh || !training) return null
+    return plannedSections(currentTerm, training, courses)
+  }, [authenticated, currentTerm, semester, training, courses])
   const catalog = useMemo(() => new Map(courses.map(c => [sectionId(c), c])), [courses])
-  const summary = useMemo(() => summarizePlan(catalog, items, activeWeek), [catalog, items, activeWeek])
+  const study = useMemo(() => {
+    if (!semester || !training) return null
+    const term = parseAcademicTerm(semester.zxjxjhm) ?? parseAcademicTerm(semester.zxjxjhh)
+    if (!term || !studyTerms(training).includes(term.key)) return null
+    const context = studyContext(training, term.key, semester, courses)
+    return context.catalog.status === 'ready' ? context : null
+  }, [training, semester, courses])
+  const [audit, setAudit] = useState(false)
+  const summary = useMemo(() => summarizePlan(catalog, items, activeWeek, study?.catalog.aliases),
+    [catalog, items, activeWeek, study])
   const [dragging, setDragging] = useState<CourseSection | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
   const [diagnosing, setDiagnosing] = useState(false)
   const [highlight, setHighlight] = useState<ConflictReport | null>(null)
-  const [search, setSearch] = useState({ revision: 0, kch: '' })
+  const [search, setSearch] = useState({ candidates, revision: 0, kch: '' })
+  // 更换培养方案或课程库时，丢弃上一批教学班的分页、筛选和同号班次检索。
+  if (search.candidates !== candidates) {
+    setSearch({ candidates, revision: search.revision + 1, kch: '' })
+  }
 
   function closeDiagnostics() {
     setDiagnosing(false)
@@ -35,7 +63,7 @@ export function Planner({ data, pending, changePlan, managePlan, saveFailed }: P
   function showAlternatives(kch: string) {
     closeDiagnostics()
     // 开始一次新检索，连同折叠、分页、院系输入和所有附加条件一起重置。
-    setSearch(previous => ({ kch, revision: previous.revision + 1 }))
+    setSearch(previous => ({ candidates, kch, revision: previous.revision + 1 }))
   }
 
   return (
@@ -47,28 +75,33 @@ export function Planner({ data, pending, changePlan, managePlan, saveFailed }: P
         setDragging(null)
       }}>
       <main className="workspace" data-dragging={!!dragging}>
-        {semester ? (
-          <div className="search-pane">
-            <CourseSearch key={semester.synced_at + ':' + search.revision} initialCode={search.kch} courses={courses} bells={bells}
+        <div className="search-pane">
+          {candidates ? (
+            <CourseSearch key={search.revision} initialCode={search.kch} courses={candidates} bells={bells}
               dictionaries={dictionaries} summary={summary} canEdit={!!plan}
               pending={pending} changePlan={changePlan} />
-            {diagnosing && <Diagnostics reports={summary.reports} activeWeek={activeWeek} missing={summary.missing}
-              bells={bells} onHighlight={setHighlight}
-              onClose={closeDiagnostics} />}
-          </div>
-        ) : (
-          <section className="panel onboarding">
-            <div className="empty-icon"><BookOpen size={30} /></div>
-            <h2>首次同步课程</h2>
-            <p>连接教务账号后，点击「同步最新学期课程」。</p>
-            <p>同步后可离线查课、检查冲突和规划课表。</p>
-          </section>
-        )}
+          ) : !diagnosing && (
+            <section className="panel onboarding h-full" aria-label="课程列表">
+              <div className="empty-icon"><BookOpen size={30} /></div>
+              <h2>课程列表</h2>
+              <p>{authenticated ? '选择学期后查看培养方案内的开课班次。' : '登录后选择学期，查看培养方案内的课程。'}</p>
+              <button className={primary + ' mt-2'} onClick={onSetup} disabled={!!pending}>
+                {authenticated ? <><CalendarDays size={16} />选择当前学期</> : <><UserRound size={16} />连接教务账号</>}
+              </button>
+            </section>
+          )}
+          {diagnosing && <Diagnostics reports={summary.reports} activeWeek={activeWeek} missing={summary.missing}
+            bells={bells} onHighlight={setHighlight}
+            onClose={closeDiagnostics} />}
+        </div>
         <PlanOverview plan={plan} plans={plans} semester={semester} managePlan={managePlan}
+          onAudit={study ? () => setAudit(true) : undefined}
           onWeek={setActiveWeek} bells={bells} summary={summary} changePlan={changePlan}
-          pending={pending} saveFailed={saveFailed} dragging={dragging} onAlternatives={showAlternatives}
+          pending={pending} saveFailed={saveFailed} dragging={dragging} onAlternatives={candidates ? showAlternatives : undefined}
           diagnosing={diagnosing} onDiagnostics={diagnosing ? closeDiagnostics : () => setDiagnosing(true)}
           highlight={highlight && summary.reports.includes(highlight) ? highlight : null} />
+        {audit && study && plan && <ScheduleReview study={study} bells={bells} onClose={() => setAudit(false)}
+          saved={{ name: plan.name, sections: summary.selected, missing: items.filter(item => item.missing) }} />}
       </main>
     </DndContext>
   )

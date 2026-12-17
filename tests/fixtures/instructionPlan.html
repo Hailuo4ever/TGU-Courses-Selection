@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>个人指导教学计划完成情况</title>
+<script>
+window.onload = function () {
+  instructionPlanQuery("987654321012");
+};
+function instructionPlanQuery(fajhh, showMode) {
+  $.ajax({
+    url: "/student/integratedQuery/instructionPlanQuery/ExampleV1/detail/callback",
+    type: "post",
+    data: "fajhh=" + fajhh + "&showMode=" + showMode
+  });
+}
+</script>
+</html>

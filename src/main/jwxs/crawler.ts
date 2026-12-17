@@ -1,10 +1,11 @@
 import { normalizeCourse, normalizeKxh } from '../../shared/normalize'
 import type {
-  CourseSection, RawCourseDetails, RawCourseRecord, Semester, SyncProgress
+  CourseSection, RawCourseDetails, RawCourseRecord, Semester, SyncProgress, TrainingPlan
 } from '../../shared/types'
 import type { CourseDatabase } from '../db'
 import { JwxsHttp, TransientError, type JwxsFetch } from './http'
 import { mergeDictionaries, parseBellSchedule, parseIndex } from './parse'
+import { parseGuidance, parseGuidancePage, parseTrainingPlan } from './trainingPlan'
 
 interface SyncOptions {
   concurrency?: number
@@ -131,20 +132,52 @@ export class JwxsCrawler {
     return [...unique.values()]
   }
 
-  async startSync(onProgress?: (progress: SyncProgress) => void): Promise<Semester> {
+  private async run<T>(work: (controller: AbortController) => Promise<T>): Promise<T> {
     if (this.active) throw new Error('SYNC_BUSY')
     const controller = this.active = new AbortController()
-    const { signal } = controller
-    const started = Date.now()
-    let completed = 0
-    let total = 0
-    function report(phase: SyncProgress['phase'], currentCourse?: string) {
-      onProgress?.({ phase, completed, total, currentCourse, elapsedMs: Date.now() - started })
-    }
-
     try {
+      return await work(controller)
+    } catch (error) {
+      // 首个永久错误也要取消其他工作者的在途请求和退避等待。
+      controller.abort(error)
+      throw controller.signal.reason
+    } finally {
+      this.active = undefined
+    }
+  }
+
+  fetchTrainingPlan(): Promise<TrainingPlan> {
+    return this.run(async controller => {
+      const { signal } = controller
+      const html = await this.retry(signal, () => this.http.trainingPlan(controller))
+      const plan = parseTrainingPlan(html)
+      try {
+        const index = await this.retry(signal, () => this.http.guidanceIndex(controller))
+        const { token, fajhh } = parseGuidancePage(index)
+        const details = await this.retry(signal, () => this.http.guidanceDetails(token, fajhh, controller))
+        plan.guidance = parseGuidance(details, fajhh, plan.name)
+      } catch (error) {
+        // 指导性教学计划仅提供补充字段。缺失或与课组树不匹配时保留主页面结果。
+        signal.throwIfAborted()
+        if (error instanceof Error && error.message === 'AUTH_EXPIRED') throw error
+      }
+      signal.throwIfAborted()
+      return plan
+    })
+  }
+
+  startSync(onProgress?: (progress: SyncProgress) => void, term?: string): Promise<Semester> {
+    return this.run(async controller => {
+      const { signal } = controller
+      const started = Date.now()
+      let completed = 0
+      let total = 0
+      function report(phase: SyncProgress['phase'], currentCourse?: string) {
+        onProgress?.({ phase, completed, total, currentCourse, elapsedMs: Date.now() - started })
+      }
+
       report('index')
-      const index = parseIndex(await this.retry(signal, () => this.http.index(controller)))
+      const index = parseIndex(await this.retry(signal, () => this.http.index(controller)), term)
       const { zxjxjhh, zxjxjhm } = index
       report('schedule')
       const bellSchedule = await this.schedule(zxjxjhh, controller)
@@ -178,12 +211,6 @@ export class JwxsCrawler {
       this.db.refreshSemester({ zxjxjhh, zxjxjhm, courses, dictionaries, bellSchedule })
       report('done')
       return this.db.getCurrentSemester()!
-    } catch (error) {
-      // 首个永久错误也要取消其他工作者的在途请求和退避等待。
-      controller.abort(error)
-      throw signal.reason
-    } finally {
-      this.active = undefined
-    }
+    })
   }
 }

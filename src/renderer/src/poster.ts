@@ -128,7 +128,7 @@ export async function renderPoster(semester: Semester, plan: Plan, bells: BellPe
   rect(right - 628, center - 22, 150, 44, '#d3f1df', 12)
   text(view, right - 553, center, font(20, 700), '#095c3e', 'center')
   const stats = [
-    ['已选门数', summary.selected.length], ['总学分', summary.credits],
+    ['已选门数', summary.courseCount], ['总学分', summary.uniqueCredits],
     [overview ? '周学时（节）' : '本周（节）', summary.hours]
   ]
   stats.forEach(([label, value], i) => {

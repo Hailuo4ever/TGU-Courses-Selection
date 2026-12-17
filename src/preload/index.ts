@@ -9,6 +9,7 @@ const api: PlannerApi = {
   listCourses: () => ipcRenderer.invoke(channels.listCourses),
   listPlans: () => ipcRenderer.invoke(channels.listPlans),
   createPlan: name => ipcRenderer.invoke(channels.createPlan, name),
+  createSchedule: (...args) => ipcRenderer.invoke(channels.createSchedule, ...args),
   clonePlan: (id, name) => ipcRenderer.invoke(channels.clonePlan, id, name),
   renamePlan: (id, name) => ipcRenderer.invoke(channels.renamePlan, id, name),
   deletePlan: id => ipcRenderer.invoke(channels.deletePlan, id),
@@ -22,7 +23,8 @@ const api: PlannerApi = {
   openLoginWindow: () => ipcRenderer.invoke(channels.openLoginWindow),
   loginWithCookie: rawCookie => ipcRenderer.invoke(channels.loginWithCookie, rawCookie),
   logout: () => ipcRenderer.invoke(channels.logout),
-  startSync: () => ipcRenderer.invoke(channels.startSync),
+  fetchTrainingPlan: (...args) => ipcRenderer.invoke(channels.fetchTrainingPlan, ...args),
+  startSync: (...args) => ipcRenderer.invoke(channels.startSync, ...args),
   cancelSync: () => ipcRenderer.invoke(channels.cancelSync),
   onSyncProgress: callback => {
     if (typeof callback !== 'function') throw new TypeError('进度回调无效')

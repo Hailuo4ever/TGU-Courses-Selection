@@ -1,14 +1,16 @@
-import type { Plan, PlannerApi } from '../../shared/types'
+import type { CourseKey, Plan, PlannerApi } from '../../shared/types'
 
 type PlanReader = Pick<PlannerApi, 'listPlans' | 'getPlanItems'>
-type PlanWriter = PlanReader & Pick<PlannerApi, 'createPlan' | 'clonePlan' | 'renamePlan' | 'deletePlan' | 'importPlanJson'>
+type PlanWriter = PlanReader & Pick<PlannerApi, 'createPlan' | 'createSchedule' | 'clonePlan' | 'renamePlan' | 'deletePlan' | 'importPlanJson'>
 
 export type PlanCommand =
   | { type: 'switch', id: string }
   | { type: 'create' | 'rename', name: string }
+  | { type: 'schedule', name: string, syncedAt: string, courses: CourseKey[] }
   | { type: 'clone' | 'delete' | 'import' }
 
 export type ManagePlan = (command: PlanCommand) => Promise<boolean>
+export type SaveSchedule = (command: Extract<PlanCommand, { type: 'schedule' }>) => Promise<boolean>
 
 export class PlanReadError extends Error {
   constructor(readonly preferredId: string, cause: unknown) {
@@ -42,6 +44,9 @@ export async function updatePlans(api: PlanWriter, plans: Plan[], plan: Plan, co
       break
     case 'create':
       id = (await api.createPlan(command.name.trim())).id
+      break
+    case 'schedule':
+      id = (await api.createSchedule(command.name.trim(), command.syncedAt, command.courses)).id
       break
     case 'clone':
       id = (await api.clonePlan(plan.id, nextPlanName(plans))).id

@@ -6,11 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CourseDatabase } from '../src/main/db'
 import { encodeBackup } from '../src/main/planBackup'
 import { normalizeCourse } from '../src/shared/normalize'
-import type { SemesterSnapshot } from '../src/shared/types'
+import type { CourseKey, SemesterSnapshot } from '../src/shared/types'
 import { sampleCourse, sampleRecord } from './fixtures'
 
 const course = sampleCourse()
 const online = normalizeCourse({ ...sampleRecord, KXH: '666' }, [null])
+const key = ({ zxjxjhh, kch, kxh }: CourseKey) => ({ zxjxjhh, kch, kxh })
 const snapshot: SemesterSnapshot = {
   zxjxjhh: course.zxjxjhh,
   zxjxjhm: '2026-2027学年秋',
@@ -71,6 +72,40 @@ describe('课程缓存与方案', () => {
     expect(items.map(item => item.kxh)).toEqual(['01', '1', '666'])
     expect(db.addPlanItem(plan.id, sections[0], 'red')).toBe(false)
     expect(db.getPlanItems(plan.id)).toEqual(items)
+  })
+
+  it('核对后整批创建独立课表，按传入顺序保存原始班次号，重名也不覆盖旧方案', () => {
+    const project = { ...online, kch: '00130S02', kxh: '01' }
+    db.refreshSemester({ ...snapshot, courses: [course, project] })
+    db.addPlanItem(db.listPlans()[0].id, course, 'green')
+    const [old] = db.listPlans()
+    const before = db.getPlanItems(old.id)
+    const plan = db.createSchedule(old.name, snapshot.synced_at!, [key(project), key(course)])
+    expect(plan.id).not.toBe(old.id)
+    expect(plan.name).toBe(old.name + '（2）')
+    expect(db.listPlans()).toEqual([old, plan])
+    expect(db.getPlanItems(old.id)).toEqual(before)
+    expect(db.getPlanItems(plan.id)).toEqual([project, course].map(row => ({
+      ...key(row), plan_id: plan.id, added_at: plan.created_at, color_seed: null, missing: false
+    })))
+  })
+
+  it('课程库已刷新、学期不符、班次不存在或同课程多班时回滚整份课表', () => {
+    const first = key(course)
+    const save = (other: CourseKey) => db.createSchedule('新课表', snapshot.synced_at!, [first, other])
+    expect(() => save(key(online))).toThrow('尚无当前学期')
+    db.refreshSemester(snapshot)
+    db.addPlanItem(db.listPlans()[0].id, online)
+    const plans = db.listPlans()
+    const items = db.getPlanItems(plans[0].id)
+    expect(() => save(key(online))).toThrow('重复课程号')
+    expect(() => save({ ...first, kch: '未知' })).toThrow('教学班不存在')
+    expect(() => save({ ...first, zxjxjhh: 'other' })).toThrow('学期不一致')
+    db.refreshSemester({ ...snapshot, synced_at: '2026-12-13T04:00:00.000Z' })
+    expect(() => db.createSchedule('过期', snapshot.synced_at!, [first])).toThrow('课程库已更新')
+    expect(db.listPlans()).toEqual(plans)
+    expect(db.getPlanItems(plans[0].id)).toEqual(items)
+    expect(db.createSchedule('重试', db.getCurrentSemester()!.synced_at, [first])).toMatchObject({ name: '重试' })
   })
 
   it('创建、克隆、重命名、移除与删除互不影响，保留配色和条目顺序', () => {

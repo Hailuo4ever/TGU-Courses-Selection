@@ -29,7 +29,7 @@ export function registerIpc(
   rendererUrl: string,
   getMainWindow: () => BrowserWindow | null,
   auth: Pick<JwxsAuth, 'busy' | 'getSessionStatus' | 'openLoginWindow' | 'loginWithCookie' | 'logout'>,
-  crawler: Pick<JwxsCrawler, 'running' | 'startSync' | 'cancelSync'>
+  crawler: Pick<JwxsCrawler, 'running' | 'fetchTrainingPlan' | 'startSync' | 'cancelSync'>
 ): void {
   const appPage = rendererUrl.split(/[?#]/, 1)[0]
 
@@ -57,6 +57,10 @@ export function registerIpc(
   handle('listCourses', () => db.listCourses())
   handle('listPlans', () => db.listPlans())
   handle('createPlan', (_, name) => db.createPlan(required(name)))
+  handle('createSchedule', (_, ...args) => {
+    if (args.length !== 3) throw new TypeError('创建课表的参数数量错误')
+    return db.createSchedule(required(args[0]), required(args[1]), args[2])
+  })
   handle('clonePlan', (_, id, name) => db.clonePlan(required(id), required(name)))
   handle('renamePlan', (_, id, name) => db.renamePlan(required(id), required(name)))
   handle('deletePlan', (_, id) => db.deletePlan(required(id)))
@@ -94,12 +98,27 @@ export function registerIpc(
     crawler.cancelSync()
     return auth.logout()
   })
-  handle('startSync', win => {
+  handle('fetchTrainingPlan', async (win, ...args) => {
+    if (args.length) throw new TypeError('获取个人培养方案不接受参数')
+    if (auth.busy) throw new Error('AUTH_BUSY')
+    if (crawler.running) throw new Error('SYNC_BUSY')
+    const frame = win.webContents.mainFrame
+    const plan = await crawler.fetchTrainingPlan()
+    if (trustedWindow() !== win || win.webContents.mainFrame !== frame) {
+      throw new Error('拒绝向已变更的页面返回个人培养方案')
+    }
+    return plan
+  })
+  handle('startSync', (win, ...args) => {
+    const [term] = args
+    if (args.length > 1 || (term !== undefined && (typeof term !== 'string' || !term || term !== term.trim()))) {
+      throw new Error('SEMESTER_UNAVAILABLE')
+    }
     if (auth.busy) throw new Error('AUTH_BUSY')
     return crawler.startSync(progress => {
       // 同步期间页面可能关闭或跳转，发送前需重新核验接收方。
       if (trustedWindow() === win) win.webContents.send(channels.onSyncProgress, progress)
-    })
+    }, term)
   })
   handle('cancelSync', () => crawler.cancelSync())
 }

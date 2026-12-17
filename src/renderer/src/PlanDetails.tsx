@@ -135,7 +135,7 @@ interface PlanDetailsProps {
   reports: ConflictReport[]
   pending: string | null
   onClose: () => void
-  onAlternatives: (kch: string) => void
+  onAlternatives?: (kch: string) => void
   onRemove: () => void
 }
 
@@ -191,9 +191,9 @@ export function PlanDetails({
         <button className={secondary} data-action="remove" disabled={!!pending} onClick={onRemove}>
           <Minus size={15} />移出当前方案
         </button>
-        <button className={primary} data-action="alternatives" onClick={() => onAlternatives(item.kch)}>
+        {onAlternatives && <button className={primary} data-action="alternatives" onClick={() => onAlternatives(item.kch)}>
           <Search size={15} />查看同课程号其他班次
-        </button>
+        </button>}
       </div>
     </Dialog>
   )

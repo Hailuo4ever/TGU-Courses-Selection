@@ -1,33 +1,44 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { ExternalLink, LoaderCircle, LogOut, RefreshCw } from 'lucide-react'
-import type { SessionStatus } from '../../../shared/types'
+import type { SessionStatus, TrainingPlan } from '../../../shared/types'
 import { Dialog, primary, secondary } from './Dialog'
-import { sessionIssue } from './sync'
+import { sessionIssue, trainingPlanSummary } from './sync'
 
 interface AccountDialogProps {
   session: SessionStatus | null
   onChange: (session: SessionStatus) => void
   onClose: () => void
+  onPlan?: (plan: TrainingPlan) => void
 }
 
 const activity = {
   openLoginWindow: '请在独立窗口中登录，关闭该窗口可取消登录。',
   loginWithCookie: '正在验证 Cookie…',
   getSessionStatus: '正在检测当前会话…',
+  fetchTrainingPlan: '正在抓取个人培养方案…',
   logout: '正在注销本地会话…'
 }
 
-export function AccountDialog({ session, onChange, onClose }: AccountDialogProps) {
+export function AccountDialog({ session, onChange, onClose, onPlan }: AccountDialogProps) {
   const [cookieMode, setCookieMode] = useState(false)
   const [busy, setBusy] = useState<keyof typeof activity | null>(null)
   const [notice, setNotice] = useState('')
+  const [summary, setSummary] = useState('')
+  const [cancelling, setCancelling] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
   async function run(action: keyof typeof activity) {
     if (busy) return
     setBusy(action)
     setNotice('')
+    setSummary('')
     try {
+      if (action === 'fetchTrainingPlan') {
+        const plan = await window.api.fetchTrainingPlan()
+        setSummary(trainingPlanSummary(plan))
+        onPlan?.(plan)
+        return
+      }
       // 凭据只从表单直接传给预加载桥，提交后立即清空，不进入 React 状态。
       const request = action === 'loginWithCookie'
         ? window.api.loginWithCookie(input.current!.value)
@@ -37,6 +48,7 @@ export function AccountDialog({ session, onChange, onClose }: AccountDialogProps
       if (result.authenticated || action === 'logout') {
         onChange(result)
         onClose()
+        setCookieMode(false)
       } else if (result.cancelled) {
         setNotice('已关闭教务登录窗口。')
       } else {
@@ -44,9 +56,23 @@ export function AccountDialog({ session, onChange, onClose }: AccountDialogProps
         setNotice(result.reason ?? '未检测到有效会话，请登录教务系统。')
       }
     } catch (error) {
-      setNotice(sessionIssue(error).message)
+      const issue = sessionIssue(error)
+      if (issue.code === 'AUTH_EXPIRED') onChange({ authenticated: false })
+      setNotice(issue.message)
     } finally {
       setBusy(null)
+      setCancelling(false)
+    }
+  }
+
+  async function cancelTrainingPlan() {
+    setCancelling(true)
+    setNotice('')
+    try {
+      await window.api.cancelSync()
+    } catch {
+      setNotice('取消请求失败，请重试。')
+      setCancelling(false)
     }
   }
 
@@ -85,7 +111,17 @@ export function AccountDialog({ session, onChange, onClose }: AccountDialogProps
             {connected ? '注销仅清除本机的教务会话，已同步课程和本地方案会保留。'
               : '在教务独立窗口中完成登录。若此前已在本机登录，可直接检测当前会话。'}
           </p>
-          {!connected && (
+          {connected ? (
+            <div className="mb-4">
+              <button className={primary} disabled={!!busy} data-action="fetch-training-plan"
+                onClick={() => run('fetchTrainingPlan')}>抓取个人培养方案</button>
+              <p className="mt-2 text-xs text-(color:--muted)">培养方案仅在本次使用期间保留，注销或退出后清除。</p>
+              {summary && <p role="status" data-testid="training-plan-summary"
+                className="mt-3 rounded-lg bg-(--mint) p-3 text-[13px] leading-6 whitespace-pre-line">{summary}</p>}
+              {summary && onPlan && <button className={secondary + ' mt-3'} onClick={onClose}
+                data-action="view-study">查看学期清单</button>}
+            </div>
+          ) : (
             <div className="mb-4 flex gap-2.5">
               <button className={primary + ' grow'} disabled={!!busy} data-action="open-login"
                 onClick={() => run('openLoginWindow')}><ExternalLink size={15} />打开教务登录窗口</button>
@@ -107,6 +143,10 @@ export function AccountDialog({ session, onChange, onClose }: AccountDialogProps
       )}
       {busy && <p role="status" className="mt-4 flex items-center gap-2 text-[13px] text-(color:--muted)">
         <LoaderCircle size={15} className="animate-spin" />{activity[busy]}
+        {busy === 'fetchTrainingPlan' && <button className={secondary + ' ml-auto'}
+          data-action="cancel-training-plan" disabled={cancelling} onClick={cancelTrainingPlan}>
+          {cancelling ? '正在取消…' : '取消抓取'}
+        </button>}
       </p>}
       {notice && <p role="alert" className="mt-4 text-[13px] text-amber-800">{notice}</p>}
     </Dialog>
