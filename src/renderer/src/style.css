@@ -63,11 +63,9 @@ code { font-family: Consolas, "Cascadia Mono", monospace; }
   background: linear-gradient(145deg, #31ae72, var(--brand));
   color: white;
 }
-.byline, .byline :is(a, button) { display: flex; align-items: center; }
-.byline { gap: 8px; font-size: 12px; color: var(--muted); }
-.byline :is(strong, a, button) { color: var(--brand); font-weight: 600; }
-.byline :is(a, button) { gap: 4px; padding-left: 8px; border-left: 1px solid var(--edge); line-height: 14px; }
-.byline :is(a, button):hover { color: var(--brand-deep); text-decoration: underline; }
+.byline { display: flex; font-size: 12px; }
+.byline a { display: flex; align-items: center; gap: 4px; color: var(--brand); font-weight: 600; }
+.byline a:hover { color: var(--brand-deep); text-decoration: underline; }
 .search-pane { min-height: 0; }
 .search-pane:has(.diagnostics) .course-search { display: none; }
 .workspace[data-dragging=true], .workspace[data-dragging=true] * { cursor: grabbing; user-select: none; }

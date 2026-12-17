@@ -2,7 +2,6 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { channels, type PlannerApi, type SyncProgress } from '../shared/types'
 
 const api: PlannerApi = {
-  checkForUpdates: () => ipcRenderer.invoke(channels.checkForUpdates),
   health: () => ipcRenderer.invoke(channels.health),
   getCurrentSemester: () => ipcRenderer.invoke(channels.getCurrentSemester),
   getDictionaries: () => ipcRenderer.invoke(channels.getDictionaries),

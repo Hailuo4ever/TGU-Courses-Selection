@@ -1,13 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import { BookOpen, CalendarDays, ChevronDown, CircleArrowUp, Clock3, Github, GraduationCap, UserRound } from 'lucide-react'
-import { author, productName, repositoryUrl, version } from '../../../shared/branding'
+import { BookOpen, CalendarDays, ChevronDown, Clock3, Github, GraduationCap, UserRound } from 'lucide-react'
+import { productName, repositoryUrl } from '../../../shared/branding'
 import type { BellPeriod, CourseSection, Semester, SessionStatus, TrainingPlan } from '../../../shared/types'
 import { StudyWorkspace } from '../StudyWorkspace'
 import type { ManagePlan, SaveSchedule } from '../plans'
 import { AccountDialog } from './AccountDialog'
 import { secondary } from './Dialog'
 import { SyncButton } from './SyncButton'
-import { UpdateDialog } from './UpdateDialog'
 
 interface WorkspaceProps {
   semester: Semester | null
@@ -57,7 +56,6 @@ function SyncTime({ semester }: { semester: Semester }) {
 }
 
 export function SessionBar({ semester, disabled, view, onView, session, onConnect, currentTerm, onChoose, children }: SessionBarProps) {
-  const [checking, setChecking] = useState(false)
   const label = !session?.authenticated ? '连接教务账号'
     : session.studentName ? '欢迎，' + session.studentName : '教务已连接'
   return (
@@ -68,21 +66,15 @@ export function SessionBar({ semester, disabled, view, onView, session, onConnec
         </span>
         <div>
           <h1 className="text-[18px] leading-6 font-bold tracking-tight">{productName}</h1>
-          <div className="byline">
-            <span><span className="max-[1140px]:hidden">Developed by </span><strong>{author}</strong></span>
-            {repositoryUrl && <>
+          {repositoryUrl && (
+            <div className="byline">
               <a href={repositoryUrl} target="_blank" rel="noopener noreferrer" title={repositoryUrl}>
                 <Github size={13} />GitHub
               </a>
-              <button type="button" data-action="check-updates" title={'当前版本 v' + version}
-                aria-haspopup="dialog" onClick={() => setChecking(true)}>
-                <CircleArrowUp size={13} />检查更新
-              </button>
-            </>}
-          </div>
+            </div>
+          )}
         </div>
       </div>
-      {checking && <UpdateDialog onClose={() => setChecking(false)} />}
       <nav className="workspace-switch" aria-label="选课流程">
         <button data-action="study" disabled={disabled} aria-pressed={view === 'study'} onClick={() => onView('study')}>
           <BookOpen size={16} />培养方案
