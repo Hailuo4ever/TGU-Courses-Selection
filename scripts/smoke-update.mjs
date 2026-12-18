@@ -2,16 +2,21 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createPublicKey, generateKeyPairSync, sign } from 'node:crypto'
 import {
-  copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync
+  copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync
 } from 'node:fs'
 import { cp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-const product = 'TGU-Courses-Selection'
 const read = file => readFileSync(file, 'utf8')
 const json = file => JSON.parse(read(file))
+// Node 从项目读取版本，重启后的 Electron 从已核对的随包配置读取同一版本。
+const { productName: product, version: current } = json(join(import.meta.dirname,
+  process.versions.electron ? 'package.json' : '../package.json'))
+const [major, minor, revision] = current.split('.').map(Number)
+const next = [major, minor, revision + 1].join('.')
+const broken = [major, minor, revision + 2].join('.')
 
 async function waitFor(check, label, timeout = 12000) {
   const deadline = Date.now() + timeout
@@ -26,20 +31,17 @@ async function prepare(temp) {
   const release = resolve(import.meta.dirname, '../release')
   const install = join(temp, product)
   const app = join(install, 'resources', 'app')
-  function unpack(name, dest) {
-    execFileSync('tar.exe', ['-xf', join(release, name), '-C', dest], { windowsHide: true })
-  }
-  unpack(join('legacy', product + '-v0.3.0-win-x64.zip'), temp)
-  assert.equal(json(join(app, 'package.json')).version, '0.3.0')
-  assert.ok(!existsSync(join(app, 'launch.mjs')), '请保留原始的 v0.3.0 压缩包')
-  renameSync(app, app + '-v0.3.0-backup')
-  unpack(product + '-v0.3.0-win-x64-updater-patch.zip', install)
-  assert.equal(json(join(app, 'package.json')).main, './launch.mjs')
+  const archive = join(release, `${product}-v${current}-win-x64.zip`)
+  execFileSync('tar.exe', ['-xf', archive, '-C', temp], { windowsHide: true })
+  const packaged = json(join(app, 'package.json'))
+  assert.equal(packaged.productName, product)
+  assert.equal(packaged.version, current)
+  assert.equal(packaged.main, './launch.mjs')
   const manifest = readFileSync(join(app, 'update.json'))
   const publicPem = readFileSync(join(app, 'update-public.pem'))
   const trusted = createPublicKey(readFileSync(resolve(import.meta.dirname, '../update-public.pem')))
-  assert.ok(trusted.equals(createPublicKey(publicPem)), '补丁公钥与项目不一致')
-  const base = verifyDirectory(app, '0.3.0', trusted, read(join(install, 'version')).trim())
+  assert.ok(trusted.equals(createPublicKey(publicPem)), '正式包公钥与项目不一致')
+  const base = verifyDirectory(app, current, trusted, read(join(install, 'version')).trim())
 
   // 仅更换临时副本的信任根。真实更新包和签名私钥都不参与模拟发布。
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
@@ -62,11 +64,11 @@ async function prepare(temp) {
     writeFileSync(join(folder, 'update.json'), data)
     writeFileSync(join(folder, 'update.json.sig'), sign(null, data, privateKey))
   }
-  await publish('0.3.2', 'renderer', 'index.html', html =>
-    html.replace('</head>', '<meta name="update-probe" content="0.3.2"></head>'))
-  await publish('0.3.3', 'main', 'index.js', () => `
+  await publish(next, 'renderer', 'index.html', html =>
+    html.replace('</head>', `<meta name="update-probe" content="${next}"></head>`))
+  await publish(broken, 'main', 'index.js', () => `
     import { writeFileSync } from 'node:fs'
-    writeFileSync(${JSON.stringify(join(temp, 'broken-started'))}, '0.3.3')
+    writeFileSync(${JSON.stringify(join(temp, 'broken-started'))}, '${broken}')
     throw new Error('模拟新版本启动失败')
   `)
 }
@@ -97,9 +99,9 @@ async function launchTest() {
       if (child.exitCode) throw new Error('首次启动异常退出：' + child.exitCode)
       return existsSync(join(temp, 'passed'))
     }, '更新并回退', 100000)
-    assert.equal(read(join(temp, 'broken-started')), '0.3.3')
+    assert.equal(read(join(temp, 'broken-started')), broken)
     assert.ok(existsSync(join(profile, 'tgu_courses.sqlite')))
-    console.log('过渡补丁、仅下载 renderer、重启生效、仅下载 main、启动失败回退及本地方案检查通过')
+    console.log(`正式包 v${current} 验签通过，仅下载 renderer 升级到 v${next}，仅下载 main 后 v${broken} 启动失败，已回退到 v${next} 并保留本地方案`)
   } finally {
     if (child?.pid && child.exitCode === null) child.kill()
     assert.equal(dirname(temp), resolve(tmpdir()))
@@ -116,7 +118,7 @@ async function instrument() {
   const active = join(import.meta.dirname, 'versions', 'active.json')
   const initial = !existsSync(file('install-renderer'))
   const rollback = existsSync(file('install-main'))
-  const target = initial ? '0.3.2' : '0.3.3'
+  const target = initial ? next : broken
   const part = initial ? 'renderer' : 'main'
   const requests = []
   const fail = error => {
@@ -153,7 +155,7 @@ async function instrument() {
     }
     assert.equal(relative(file('profile'), app.getPath('userData')), '')
     await waitFor(() => run(`!!document.querySelector('[data-state="ready"]')`), '界面加载')
-    assert.equal(await run('window.api.getAppVersion()'), initial ? '0.3.0' : '0.3.2')
+    assert.equal(await run('window.api.getAppVersion()'), initial ? current : next)
     if (initial) {
       assert.ok(!existsSync(active))
       const { DatabaseSync } = await import('node:sqlite')
@@ -165,10 +167,10 @@ async function instrument() {
       }
       await run("window.api.createPlan('更新前的方案')")
     } else {
-      await waitFor(() => existsSync(active) && json(active).version === '0.3.2' &&
+      await waitFor(() => existsSync(active) && json(active).version === next &&
         !existsSync(join(dirname(active), 'trial.json')), '新版本启动确认')
       assert.ok(!existsSync(join(dirname(active), 'pending.json')))
-      assert.equal(await run(`document.querySelector('meta[name="update-probe"]')?.content`), '0.3.2')
+      assert.equal(await run(`document.querySelector('meta[name="update-probe"]')?.content`), next)
       assert.ok((await run('window.api.listPlans()')).some(plan => plan.name === '更新前的方案'))
     }
     assert.deepEqual(requests, [], '用户点击检查更新前不应发起请求')

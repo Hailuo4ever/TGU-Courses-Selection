@@ -64,31 +64,12 @@ function createUpdates(app, privateKey) {
   }
 }
 
-async function archive(name, folder, ...files) {
-  const path = join(assets, name)
-  execFileSync('tar.exe', ['-a', '-cf', path, '-C', folder, ...files], { windowsHide: true })
+async function archive() {
+  const path = join(assets, filename)
+  execFileSync('tar.exe', ['-a', '-cf', path, '-C', staging, productName], { windowsHide: true })
   const hash = createHash('sha256')
   for await (const chunk of createReadStream(path)) hash.update(chunk)
-  writeFileSync(path + '.sha256', `${hash.digest('hex')}  ${name}\n`)
-}
-
-async function createPatch(target) {
-  const instructions = [
-    `${productName} 免安装版过渡补丁（仅适用于 Windows x64 原版 v0.3.0）`,
-    '此补丁为 v0.3.0 增加组件更新功能，版本号保持不变。如果已有“检查更新”按钮，请勿重复安装。',
-    '',
-    '1. 退出应用，先将这个补丁完整解压到单独的新文件夹。',
-    `2. 打开原来放有 ${productName}.exe 的文件夹，确认其中的 version 文件内容是 45.7.0。`,
-    '3. 打开原程序的 resources 文件夹，将其中的 app 文件夹改名为 app-v0.3.0-backup 留作备份。',
-    '4. 将补丁中的 resources\\app 文件夹复制到原程序的 resources 文件夹内，确认其中有 app\\launch.mjs。',
-    '5. 双击原来的程序，确认出现“检查更新”按钮且显示当前版本为 v0.3.0。以后可在这里下载组件并重启更新。',
-    '',
-    '如果启动失败，退出程序，将新 app 改名为 app-failed，再把 app-v0.3.0-backup 改回 app。',
-    '无需移动或删除个人课表数据库。'
-  ]
-  // Windows tar.exe 的非 ASCII 文件名会被部分解压器按错误的编码解释。
-  writeFileSync(join(target, 'README.txt'), '\uFEFF' + instructions.join('\r\n'))
-  await archive(`${productName}-v${version}-win-x64-updater-patch.zip`, target, 'resources/app', 'README.txt')
+  writeFileSync(path + '.sha256', `${hash.digest('hex')}  ${filename}\n`)
 }
 
 try {
@@ -110,9 +91,8 @@ try {
   }
   copyFileSync(join(root, 'node_modules/tailwindcss/LICENSE'), join(target, 'LICENSE.tailwindcss'))
   if (key) createUpdates(app, key)
-  await archive(filename, staging, productName)
-  if (key && version === '0.3.0' && electronVersion === '45.7.0') await createPatch(target)
-  // 完整包、补丁和清单均成功生成后再替换发布附件。
+  await archive()
+  // 所有文件均成功生成后再替换发布附件。
   for (const file of readdirSync(assets)) {
     renameSync(join(assets, file), join(release, file))
     console.log(join(release, file))
