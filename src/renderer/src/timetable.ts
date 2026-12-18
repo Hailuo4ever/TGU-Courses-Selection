@@ -1,13 +1,11 @@
 import { detectConflicts, endPeriod } from '../../shared/conflictEngine'
-import type { ActiveWeek, ConflictReport, CourseKey, CourseSection, CourseSlot, HardTimeConflict } from '../../shared/types'
-import { formatWeeks, hasWeek } from '../../shared/weekBitmask'
-import { locationOf, sectionId, weekdays } from './workspace'
+import { normalizeTeachers } from '../../shared/normalize'
+import type { ActiveWeek, ConflictReport, CourseSection, CourseSlot, HardTimeConflict } from '../../shared/types'
+import { hasWeek } from '../../shared/weekBitmask'
+import { locationOf, sectionId, slotWeeks, weekdays } from './workspace'
 
-/** 网格与导出海报按同一班次配色，移出其它课、重排以及重启后不变。 */
-export function courseTheme(key: CourseKey) {
-  let hash = 0
-  for (const char of sectionId(key)) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0
-  return hash % 7
+export function blockTeachers(course: CourseSection, slots: readonly CourseSlot[]) {
+  return normalizeTeachers(slots.map(slot => slot.jsm).join(',')) || course.teachers_norm || '教师待定'
 }
 
 export interface TimetableBlock {
@@ -45,7 +43,7 @@ export function compactSegments(slots: readonly CourseSlot[]) {
   const ordered = slots.toSorted((a, b) => a.skzc.indexOf('1') - b.skzc.indexOf('1'))
   const segments = new Map<string, { weeks: string, room: string }>()
   for (const slot of ordered) {
-    const weeks = (slot.zcsm || formatWeeks(slot.skzc)).replace(/周([单双]周)/g, '$1')
+    const weeks = slotWeeks(slot)
     const room = slot.jasm || slot.jxlm || locationOf(slot)
     segments.set(JSON.stringify([weeks, room]), { weeks, room })
   }

@@ -35,11 +35,11 @@
   font-weight: 600;
 }
 .diagnosis-list h3 { margin-top: 16px; font-size: 14px; }
-.diagnosis-clear { margin: auto; flex-direction: column; color: #008364; }
+.diagnosis-clear { margin: auto; flex-direction: column; color: var(--brand); }
 
-[data-issue="HARD_TIME_CONFLICT"] { --issue-color: var(--red); --tint: #fff2f4; }
-[data-issue="DUPLICATE_COURSE_CODE"] { --issue-color: #a94b06; --tint: #fff3e7; }
-[data-issue="CROSS_CAMPUS_WARNING"] { --issue-color: #886100; --tint: #fff9df; }
+[data-issue="HARD_TIME_CONFLICT"] { --issue-color: var(--red); --issue-bg: var(--danger-bg); }
+[data-issue="DUPLICATE_COURSE_CODE"] { --issue-color: var(--warning); --issue-bg: var(--warning-bg); }
+[data-issue="CROSS_CAMPUS_WARNING"] { --issue-color: #886100; --issue-bg: #fff9df; }
 .report-card {
   display: grid;
   gap: 4px;
@@ -47,9 +47,9 @@
   margin-top: 9px;
   text-align: left;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 6px;
   padding: 10px 12px;
-  background: var(--tint);
+  background: var(--issue-bg);
 }
 button.report-card:is(:hover,[aria-pressed=true]) { border-color: var(--issue-color); }
 button.report-card[aria-pressed=true] { box-shadow: inset 3px 0 var(--issue-color); }
@@ -85,6 +85,7 @@ dialog:has(> .plan-detail-body) h2 {
 }
 .plan-detail-body dt, .plan-detail-body p { color: var(--muted); }
 .plan-detail-body > p { margin-top: 10px; }
+.plan-detail-body summary { color: var(--brand); cursor: pointer; margin: 8px 0; }
 .plan-detail-body h3 { margin-top: 16px; font-size: 14px; }
 .plan-detail-body li { grid-template-columns: 9em 1fr; padding-block: 9px; }
 .plan-detail-body li + li { border-top: 1px solid var(--edge); }

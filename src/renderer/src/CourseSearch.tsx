@@ -24,7 +24,7 @@ export function CourseSearch({ dictionaries, initialCode, ...props }: SearchProp
   }))
   const deferred = useDeferredValue(query)
   return (
-    <div className="course-search">
+    <div className="panel course-search">
       <Filters filters={query.filters} dictionaries={dictionaries} bells={props.bells}
         setFilters={filters => setQuery({ filters, page: 1 })} />
       <Results {...props} query={deferred} setQuery={setQuery} />
@@ -82,8 +82,7 @@ const Results = memo(function Results({
   return (
     <>
       <div className="result-toolbar">
-        <h2>课程列表</h2>
-        <span data-results role="status">显示 <b>{matches.length}</b> / 共 {courses.length} 个教学班</span>
+        <span data-results role="status"><b>{matches.length}</b> / {courses.length} 个教学班</span>
         {pages > 1 && <Pager page={page} pages={pages} go={page => setQuery({ filters, page })} />}
       </div>
       <div className="result-list" ref={list} role="region" aria-label="检索结果" tabIndex={0}>
@@ -95,7 +94,7 @@ const Results = memo(function Results({
           )
         })}
         {!rows.length && (
-          <section className="panel empty-results">
+          <section className="empty-results">
             <SearchX size={26} />
             <h3>{courses.length ? '没有符合条件的教学班' : '本学期未匹配到培养方案内的课程'}</h3>
             {courses.length > 0 && (

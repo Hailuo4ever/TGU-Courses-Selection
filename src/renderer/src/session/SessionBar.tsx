@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { BookOpen, CalendarDays, ChevronDown, Clock3, Github, GraduationCap, UserRound } from 'lucide-react'
-import { productName, repositoryUrl } from '../../../shared/branding'
+import { BookOpen, CalendarDays, ChevronDown, GraduationCap, UserRound } from 'lucide-react'
+import { productName } from '../../../shared/branding'
 import type { BellPeriod, CourseSection, Semester, SessionStatus, TrainingPlan } from '../../../shared/types'
 import { StudyWorkspace } from '../StudyWorkspace'
 import type { ManagePlan, SaveSchedule } from '../plans'
 import { AccountDialog } from './AccountDialog'
-import { secondary } from './Dialog'
+import { Appearance } from '../Appearance'
 import { SyncButton } from './SyncButton'
 
 interface WorkspaceProps {
@@ -31,49 +31,34 @@ function LocalStatus({ semester, session, currentTerm, onChoose, disabled }: Pic
   const choose = session?.authenticated
   if (!choose && !semester) return <span className="text-(color:--muted)">尚未同步本地课程</span>
   const title = semester?.zxjxjhm || semester?.zxjxjhh
+  const synced = semester && (currentTerm || !choose) ? syncLabel(semester) : ''
   return <div className="min-w-0">
     {choose ? (
-      <button className="flex max-w-full items-center gap-1 font-semibold text-(color:--brand)"
-        title="选择当前学期" data-action="choose-term" onClick={onChoose} disabled={disabled}>
+      <button className="flex max-w-full items-center gap-1" title={synced || '选择当前学期'}
+        data-action="choose-term" onClick={onChoose} disabled={disabled}>
         <span className="truncate">{currentTerm ? title : '选择当前学期'}</span>
         <ChevronDown size={15} />
       </button>
-    ) : <p className="truncate font-semibold">本地课表 · {title}</p>}
-    {semester && (currentTerm || !choose) && <SyncTime semester={semester} />}
+    ) : <p className="truncate" title={synced}>本地课表 · {title}</p>}
+    {synced && <time className="sr-only" dateTime={semester?.synced_at}>{synced}</time>}
   </div>
 }
 
-function SyncTime({ semester }: { semester: Semester }) {
+function syncLabel(semester: Semester) {
   const syncedAt = new Date(semester.synced_at)
-  const timeLabel = Number.isNaN(syncedAt.valueOf()) ? '时间未知' : syncedAt.toLocaleString('zh-CN', {
+  return '上次同步 ' + (Number.isNaN(syncedAt.valueOf()) ? '时间未知' : syncedAt.toLocaleString('zh-CN', {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
-  })
-  return (
-    <p className="mt-1 flex items-center gap-1.5 text-xs text-(color:--muted)">
-      <Clock3 size={13} />上次同步 <time dateTime={semester.synced_at}>{timeLabel}</time>
-    </p>
-  )
+  }))
 }
 
 export function SessionBar({ semester, disabled, view, onView, session, onConnect, currentTerm, onChoose, children }: SessionBarProps) {
   const label = !session?.authenticated ? '连接教务账号'
     : session.studentName ? '欢迎，' + session.studentName : '教务已连接'
   return (
-    <header className="flex shrink-0 items-center border-b border-(--edge) bg-white px-[var(--gutter)] whitespace-nowrap">
-      <div className="flex shrink-0 items-center gap-2.5">
-        <span className="brand-icon">
-          <GraduationCap size={26} />
-        </span>
-        <div>
-          <h1 className="text-[18px] leading-6 font-bold tracking-tight">{productName}</h1>
-          {repositoryUrl && (
-            <div className="byline">
-              <a href={repositoryUrl} target="_blank" rel="noopener noreferrer" title={repositoryUrl}>
-                <Github size={13} />GitHub
-              </a>
-            </div>
-          )}
-        </div>
+    <header className="app-bar">
+      <div className="app-name">
+        <span className="brand-icon"><GraduationCap size={21} /></span>
+        <h1>{productName}</h1>
       </div>
       <nav className="workspace-switch" aria-label="选课流程">
         <button data-action="study" disabled={disabled} aria-pressed={view === 'study'} onClick={() => onView('study')}>
@@ -85,10 +70,11 @@ export function SessionBar({ semester, disabled, view, onView, session, onConnec
       </nav>
       <div className="catalog-status"><LocalStatus semester={semester} session={session}
         currentTerm={currentTerm} onChoose={onChoose} disabled={disabled} /></div>
-      <div className="ml-auto flex shrink-0 items-center gap-2.5 pl-4">
-        <button className={secondary} data-action="connect" data-connected={!!session?.authenticated}
+      <div className="app-actions">
+        <Appearance />
+        <button className="account-button" data-action="connect" data-connected={!!session?.authenticated}
           disabled={disabled} onClick={onConnect} title={label}>
-          {session?.authenticated ? <span className="size-2 rounded-full bg-emerald-500" /> : <UserRound size={16} />}
+          {session?.authenticated ? <span className="size-2 rounded-full bg-(--brand)" /> : <UserRound size={16} />}
           <span className="max-w-32 truncate">{label}</span>
         </button>
         {children}
@@ -157,6 +143,7 @@ export function WorkspaceViews({ semester, courses, bells, disabled, onSynced, m
       <SessionBar semester={semester} disabled={disabled} view={view} onView={setView}
         session={session} onConnect={connect} currentTerm={currentTerm} onChoose={() => setChoosing(view)}>
         <SyncButton disabled={disabled} onExpired={() => changeSession(null)} onConnect={connect}
+          syncTitle={semester && currentTerm ? syncLabel(semester) : undefined}
           currentTerm={currentTerm} cachedTerm={semester?.zxjxjhh} hasPlan={!!snapshot && choosing !== 'training'}
           options={choosing ? session?.semesters ?? [] : null} onDismiss={() => setChoosing(null)}
           onChoose={chooseTerm} onSynced={onSynced} />

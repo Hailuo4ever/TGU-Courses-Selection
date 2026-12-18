@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { ExternalLink, LoaderCircle, LogOut, RefreshCw } from 'lucide-react'
+import { ExternalLink, Github, LoaderCircle, LogOut, RefreshCw } from 'lucide-react'
 import type { SessionStatus, TrainingPlan } from '../../../shared/types'
+import { repositoryUrl } from '../../../shared/branding'
 import { Dialog, primary, secondary } from './Dialog'
 import { sessionIssue, trainingPlanSummary } from './sync'
 
@@ -134,6 +135,10 @@ export function AccountDialog({ session, onChange, onClose, onPlan }: AccountDia
               data-action="check-session" disabled={!!busy} onClick={() => run('getSessionStatus')}>
               <RefreshCw size={14} />检测当前会话
             </button>
+            {repositoryUrl && <a href={repositoryUrl} target="_blank" rel="noopener noreferrer"
+              className="flex items-center gap-1 text-(color:--muted) hover:text-(color:--brand)">
+              <Github size={14} />GitHub
+            </a>}
             <button className="flex items-center gap-1.5 text-(color:--muted) hover:text-red-700 disabled:opacity-55"
               data-action="logout" disabled={!!busy} onClick={() => run('logout')}>
               <LogOut size={14} />注销本地会话

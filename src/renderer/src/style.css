@@ -1,6 +1,7 @@
 @import "tailwindcss" source(".");
 @import "./courses.css";
 @import "./overview.css";
+@import "./grid.css";
 @import "./details.css";
 @import "./tools.css";
 @import "./study.css";
@@ -8,26 +9,18 @@
 @import "./review.css";
 
 :root {
-  --gutter: clamp(12px, 1.5vw, 24px);
-  --gap: clamp(10px, 1.1vw, 18px);
-  --brand: #11764f;
-  --brand-deep: #095c3e;
-  --mint: #e4f7eb;
-  --mint-hover: #d3f1df;
-  --mint-border: #aadcc0;
-  --soft: #f3faf5;
-  --edge: #d4e5db;
-  --control-edge: #c9ded1;
-  --ink: #17382c;
-  --body: #405e50;
-  --muted: #587466;
-  --scrollbar: #bed6c7;
-  --red: #c52e44;
+  --gutter: clamp(12px, 1.25vw, 22px);
+  --gap: clamp(10px, 1vw, 16px);
+  --red: #bc263a;
+  --warning: #945009;
+  --danger-bg: #fff0f2;
+  --warning-bg: #fff5e3;
+  accent-color: var(--brand);
 }
 
 body {
   font: 14px/1.5 "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
-  background: #eff8f2;
+  background: var(--tint);
   color: var(--ink);
   overflow: hidden;
   font-variant-numeric: tabular-nums;
@@ -48,36 +41,74 @@ code { font-family: Consolas, "Cascadia Mono", monospace; }
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: clamp(344px, 35vw, 560px) minmax(0, 1fr);
+  grid-template-columns: clamp(322px, 30vw, 480px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   gap: var(--gap);
   padding: var(--gap) var(--gutter);
 }
-.workbench > header { height: 68px; }
-.brand-icon {
+.workspace[data-collapsed=true] { grid-template-columns: minmax(0, 1fr); }
+.search-pane { min-height: 0; min-width: 0; }
+.app-bar, .app-name, .app-actions, .account-button, .workspace-switch, .workspace-switch button {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.app-bar {
+  background: white;
+  border-bottom: 1px solid var(--edge);
+  padding: 0 var(--gutter);
+  gap: clamp(15px, 2vw, 36px);
+  height: 54px;
+  white-space: nowrap;
+}
+.app-name { gap: 9px; font-weight: 700; font-size: 16px; letter-spacing: -.35px; }
+.brand-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--brand); color: white; }
+.workspace-switch { height: 100%; gap: 20px; color: var(--muted); }
+.workspace-switch button { height: 100%; gap: 6px; font-weight: 500; padding: 0 3px; }
+.workspace-switch button:hover, .catalog-status button:hover, .account-button:hover { color: var(--brand); }
+.workspace-switch button[aria-pressed=true] { color: var(--brand); font-weight: 650; box-shadow: inset 0 -2px var(--brand); }
+.catalog-status { color: var(--body); min-width: 0; font-size: 13px; border-left: 1px solid var(--edge); padding-left: 18px; }
+.app-actions { margin-left: auto; gap: 14px; }
+.account-button { gap: 7px; font-size: 13px; color: var(--body); padding-block: 6px; }
+@media (max-width: 1140px) {
+  .app-bar { gap: 14px; }
+  .app-name { font-size: 14px; }
+  .workspace-switch { gap: 10px; font-size: 13px; }
+  .catalog-status { padding-left: 12px; }
+  .app-actions { gap: 9px; }
+  .account-button span:last-child { max-width: 105px; }
+}
+.appearance { display: grid; gap: 18px; font-size: 13px; color: var(--body); }
+.appearance :is(.swatches, .custom-color, footer) { display: flex; align-items: center; gap: 10px; }
+.appearance .swatches { margin-top: 12px; gap: 16px; }
+.swatches button {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: linear-gradient(145deg, #31ae72, var(--brand));
+  width: 33px;
+  height: 33px;
+  border-radius: 50%;
   color: white;
 }
-.byline { display: flex; font-size: 12px; }
-.byline a { display: flex; align-items: center; gap: 4px; color: var(--brand); font-weight: 600; }
-.byline a:hover { color: var(--brand-deep); text-decoration: underline; }
-.search-pane { min-height: 0; }
+.swatches button[aria-pressed=true] { outline: 2px solid var(--brand); outline-offset: 2px; }
+.custom-color label, .appearance footer .text-button { margin-right: auto; }
+.custom-color input { border: 1px solid var(--control-edge); border-radius: 6px; height: 32px; }
+.custom-color input[type=color] { width: 40px; padding-inline: 4px; cursor: pointer; }
+.custom-color input[type=text] { width: 94px; padding-inline: 8px; font: 14px Consolas, monospace; }
+.custom-color input[aria-invalid=true] { border-color: var(--red); }
+.appearance [role=alert] { color: var(--red); }
+.course-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.course-palette span { padding: 12px 4px; text-align: center; border-radius: 6px; font-weight: 600; }
+.appearance footer { padding-top: 16px; border-top: 1px solid var(--edge); }
 .search-pane:has(.diagnostics) .course-search { display: none; }
 .workspace[data-dragging=true], .workspace[data-dragging=true] * { cursor: grabbing; user-select: none; }
 .workspace[data-dragging=true] .overview[data-over=true] * { cursor: copy; }
 .panel {
   background: white;
   border: 1px solid var(--edge);
-  border-radius: 14px;
-  box-shadow: 0 2px 4px #16422604, 0 4px 12px #16422605;
+  border-radius: 10px;
 }
-.workspace h2, .workspace h3 { font-weight: 700; font-size: 16px; }
-.workspace h2 { display: flex; align-items: center; gap: 9px; font-size: 17px; }
+.workspace h2, .workspace h3 { font-weight: 600; font-size: 15px; }
+.workspace h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; }
 .workspace h2 svg { color: var(--brand); }
 .text-button, .icon-button {
   display: inline-flex;
@@ -97,7 +128,7 @@ code { font-family: Consolas, "Cascadia Mono", monospace; }
   align-items: center;
   gap: 10px;
 }
-.plan-notice { background: #fff7e5; color: #91520e; padding: 4px; }
+.plan-notice { background: var(--warning-bg); color: var(--warning); padding: 4px; }
 .startup { height: 100vh; color: var(--muted); }
 .onboarding, .empty-results { flex-direction: column; color: var(--muted); }
 .onboarding { padding: 16px; text-align: center; text-wrap: balance; }
@@ -117,5 +148,5 @@ code { font-family: Consolas, "Cascadia Mono", monospace; }
 }
 @media (max-height: 720px) {
   .workspace { padding-block: 10px; }
-  .workbench > header { height: 60px; }
+  .workbench > header { height: 48px; }
 }

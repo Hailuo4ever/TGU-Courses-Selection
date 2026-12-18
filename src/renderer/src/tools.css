@@ -1,22 +1,21 @@
-.plan-tools, .plan-tools button, .week-picker, .tool-list button, .checklist-risk,
+.plan-tools, .plan-tools button, .tool-list button, .checklist-risk,
 .checklist-table button, .checklist-footer {
   display: flex;
   align-items: center;
 }
 .plan-tools {
   flex: none;
-  padding: 10px var(--pad);
+  padding: 12px var(--pad) 10px;
   font-size: 13px;
   color: var(--body);
   white-space: nowrap;
   gap: 8px;
-  border-bottom: 1px solid var(--edge);
 }
 .plan-tools h2 {
   position: relative;
   min-width: 0;
-  max-width: 32%;
-  gap: 6px;
+  max-width: 31%;
+  gap: 5px;
   color: var(--ink);
   border-radius: 5px;
 }
@@ -30,35 +29,80 @@
   font-weight: 400;
 }
 .plan-tools h2:hover, .plan-tools h2:focus-within { color: var(--brand); }
-.plan-tools h2:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
-.plan-tools button, .week-picker {
-  height: 32px;
-  flex: none;
-  border-radius: 7px;
-  gap: 5px;
-  padding-inline: 8px;
-}
-.plan-tools button svg { width: 15px; height: 15px; }
+.plan-tools h2:focus-within { outline: 2px solid var(--brand); }
+.plan-tools > button { flex: none; border-radius: 6px; gap: 5px; }
+.plan-tools > button:first-child { margin-left: -5px; }
 .plan-tools button:disabled, .tool-list button:disabled { opacity: .5; }
-.plan-tools button:hover:enabled { color: var(--brand); background: var(--mint); }
-.week-picker {
-  gap: 0;
-  padding-inline: 0;
-  margin-inline: auto;
-  border: 1px solid var(--control-edge);
+.plan-tools [data-action=checklist] {
+  background: var(--mint);
   color: var(--brand-deep);
-}
-.week-picker button { height: 100%; padding-inline: 6px; }
-.week-picker select {
-  text-align: center;
-  width: 104px;
   font-weight: 600;
-  height: 100%;
-  border-inline: 1px solid var(--edge);
+  padding: 6px 10px;
 }
-.plan-tools [data-action=files] { border: 1px solid var(--control-edge); }
-.plan-tools [data-action=checklist] { background: var(--mint); color: var(--brand); font-weight: 600; }
 .plan-tools [data-action=checklist]:hover:enabled { background: var(--mint-hover); }
+.plan-menu {
+  position: fixed;
+  position-area: bottom span-left;
+  justify-self: end;
+  margin: 5px 0 0;
+  padding: 5px;
+  background: white;
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  box-shadow: 0 5px 20px #00000015;
+}
+.plan-menu button { gap: 10px; padding: 8px 13px; width: 100%; border-radius: 5px; }
+.plan-menu svg { width: 16px; height: 16px; }
+.plan-menu button:hover:enabled { background: var(--soft); }
+.plan-menu [data-action=delete-plan] { color: var(--red); }
+.plan-menu [data-action=delete-plan]:hover:enabled { background: var(--danger-bg); }
+.plan-tools > .week-picker { margin-inline: auto; }
+.week-picker, .week-picker .week-modes, .week-picker .week-jump {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+.week-picker .week-modes {
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.week-picker button {
+  justify-content: center;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+  border-radius: 5px;
+  height: 27px;
+  padding: 0 12px;
+  font-weight: 500;
+}
+.week-picker button:enabled:hover { color: var(--brand); background: var(--mint); }
+.week-picker button[aria-pressed=true] {
+  color: var(--brand-deep);
+  font-weight: 600;
+  background: white;
+  box-shadow: 0 1px 3px #00000018;
+}
+.week-jump { padding-left: 4px; }
+.week-jump button { width: 23px; padding: 0; }
+.week-jump button:disabled { opacity: .4; }
+.week-jump select { text-align: center; padding: 0 2px; width: 80px; color: var(--ink); height: 28px; font-size: 13px; }
+@media (max-width: 1160px) {
+  .plan-tools { gap: 5px; }
+  .week-picker button { padding-inline: 7px; }
+  .week-jump button { padding: 0; width: 20px; }
+  .week-jump select { width: 74px; }
+}
+@media (max-height: 720px) {
+  .plan-tools { padding-block: 7px; }
+}
+
 .plan-toast {
   position: absolute;
   z-index: 6;
@@ -70,23 +114,9 @@
   font-size: 13px;
   padding: 9px 15px;
   border-radius: 9px;
-  box-shadow: 0 4px 16px #1642262b;
+  box-shadow: 0 4px 16px #0000001f;
 }
-.plan-toast[role=alert] { background: #a6273a; }
-@media (max-width: 1230px) {
-  .plan-tools { gap: 5px; font-size: 12px; }
-  .plan-tools button { padding-inline: 6px; gap: 4px; }
-  .plan-tools h2 { gap: 5px; font-size: 16px; }
-  .week-picker select { width: 93px; }
-}
-@media (max-width: 1100px) {
-  .plan-tools [data-action=manage-plans] svg, .plan-tools [data-action=clone-plan] svg { display: none; }
-}
-@media (max-height: 720px) {
-  .plan-tools { padding-block: 6px; }
-  .plan-tools > button, .week-picker { height: 29px; }
-}
-
+.plan-toast[role=alert] { background: var(--red); }
 .tool-list { display: grid; gap: 9px; }
 .tool-list p, .checklist-info { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .tool-list button {
@@ -99,7 +129,7 @@
 }
 .tool-list button svg { width: 17px; height: 17px; }
 .tool-list button small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; }
-.tool-list button:hover:enabled { background: var(--soft); border-color: #71bd92; }
+.tool-list button:hover:enabled { background: var(--soft); border-color: var(--mint-border); }
 .tool-list [data-action=delete-plan], .plan-form [role=alert] { color: var(--red); }
 .plan-form { overflow-wrap: anywhere; }
 .plan-form input {
@@ -121,8 +151,8 @@ dialog[open]:has(.checklist-table) {
 .checklist-info { margin: -10px 0 14px; }
 .checklist-risk {
   gap: 14px;
-  background: #fff2ef;
-  color: #b42a3b;
+  background: var(--danger-bg);
+  color: var(--red);
   font-size: 13px;
   padding: 10px 13px;
   border-radius: 8px;
@@ -145,7 +175,7 @@ dialog[open]:has(.checklist-table) {
 .checklist-table th:nth-child(4) { width: 7%; }
 .checklist-table th:nth-child(5) { width: 15%; }
 .checklist-table tbody tr { border-top: 1px solid var(--edge); }
-.checklist-table tbody tr:hover { background: #f5fbf7; }
+.checklist-table tbody tr:hover { background: var(--soft); }
 .checklist-table tbody th { font-weight: 600; color: var(--ink); }
 .checklist-table td:last-child { font-size: 12px; }
 .checklist-table button {
@@ -158,5 +188,5 @@ dialog[open]:has(.checklist-table) {
   border-radius: 6px;
 }
 .checklist-table button:hover { background: var(--mint-hover); }
-.checklist-table button[data-copied=true] { background: #dff6ec; color: #007450; }
+.checklist-table button[data-copied=true] { background: var(--mint); color: var(--brand-deep); }
 .checklist-footer { justify-content: space-between; margin-top: 17px; color: var(--muted); font-size: 13px; }

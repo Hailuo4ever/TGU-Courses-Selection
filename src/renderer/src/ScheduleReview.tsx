@@ -1,16 +1,17 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, CheckCircle2, ChevronRight, List, Save, TriangleAlert } from 'lucide-react'
+import { CalendarDays, CheckCircle2, ChevronDown, ChevronRight, List, Save, TriangleAlert } from 'lucide-react'
 import { scheduleDraft, type ScheduleDraft } from '../../shared/scheduleDraft'
 import { reviewSchedule, type StudyContext } from '../../shared/scheduleReview'
 import { scheduled, type Pins } from '../../shared/sectionOptions'
-import type { BellPeriod, CourseKey, CourseSection } from '../../shared/types'
-import { formatWeeks } from '../../shared/weekBitmask'
+import type { groupRequirements } from '../../shared/studyPlan'
+import type { ActiveWeek, BellPeriod, CourseKey, CourseSection } from '../../shared/types'
 import { reportDescription } from './PlanDetails'
+import { WeekPicker } from './WeekPicker'
 import { TimetableGrid } from './TimetableGrid'
 import type { SaveSchedule } from './plans'
 import { Dialog, primary, secondary } from './session/Dialog'
 import { layoutTimetable } from './timetable'
-import { conflictDetails, locationOf, sectionId, slotTime } from './workspace'
+import { conflictDetails, locationOf, slotWeeks, sectionId, slotTime } from './workspace'
 
 interface DraftActions {
   pins: Pins
@@ -28,6 +29,36 @@ type ReviewProps = {
 )
 
 type Audit = ReturnType<typeof reviewSchedule>
+
+/** 父子课组分别核对，概览只计课组数量，避免重复累加学分差额。 */
+export function GroupCredits({ groups }: { groups: ReturnType<typeof groupRequirements> | Audit['groups'] }) {
+  const gaps = groups.map(group => 'gap' in group ? group.gap : group.remaining)
+  const missing = gaps.filter(gap => gap !== null && gap > 0).length
+  const unknown = gaps.filter(gap => gap === null).length
+  const summary = [
+    missing && missing + ' 组未达标',
+    unknown && unknown + ' 组待确认'
+  ].filter(Boolean).join(' · ')
+  if (!groups.length) return <p>教务未列出有最低学分要求的课组。</p>
+  return <details className="credit-groups">
+    <summary>
+      <span>课组明细</span>
+      <b data-risk={!!summary}>{summary || '全部达标'}</b>
+      <ChevronDown size={15} />
+    </summary>
+    {groups.map(group => {
+      const projected = 'gap' in group
+      const gap = projected ? group.gap : group.remaining
+      return <div className="credit-progress" key={group.id}>
+        <strong>{group.name}</strong>
+        <p>已通过 {group.passedCredits ?? '未知'}{projected && ' · 预计新增 ' + group.planned} · 最低 {group.minimumCredits}</p>
+        {!projected && group.passedCredits != null && <progress aria-label={group.name + '通过学分'}
+          max={group.minimumCredits} value={group.passedCredits} />}
+        <small data-risk={gap !== 0}>{gap == null ? '差额待确认' : gap ? '还差 ' + gap + ' 学分' : '学分已达标'}</small>
+      </div>
+    })}
+  </details>
+}
 
 function AuditPanel({ study, audit, sections, skipped, unavailable, adjust }: {
   study: StudyContext, audit: Audit, skipped: ScheduleDraft['skipped'], unavailable: CourseKey[]
@@ -58,9 +89,10 @@ function AuditPanel({ study, audit, sections, skipped, unavailable, adjust }: {
       </span>
     </header>
     <div className="review-stats">
-      <div>待修必修已排<strong>{required.length - missing.length} / {required.length} <small>门</small></strong></div>
+      {!!required.length && <div>待修必修已排<strong>{required.length - missing.length} / {required.length} <small>门</small></strong></div>}
       <div>课表去重合计<strong>{audit.credits} <small>学分</small></strong></div>
     </div>
+    {gap !== null && gap > 0 && <p className="review-shortfall">距学期最低要求还差 {gap} 学分</p>}
     {missing.length > 0 && <section className="review-gaps">
       <h4><TriangleAlert size={15} />还有 {missing.length} 门必修未排入</h4>
       {missing.map(row => {
@@ -92,22 +124,15 @@ function AuditPanel({ study, audit, sections, skipped, unavailable, adjust }: {
       <div>本学期已通过 <b>{audit.earned} 学分</b></div>
       <div>本次预计新增 <b>{audit.additional} 学分</b></div>
       <div>学期最低要求 <b>{outline.minimumCredits === null ? '教务未明确' : outline.minimumCredits + ' 学分'}</b></div>
-      {gap !== null && <p data-risk={gap > 0}>预计 {audit.projected} 学分，{gap ? '还差 ' + gap + ' 学分' : '达到学期最低要求'}。</p>}
+      {gap === 0 && <p>预计 {audit.projected} 学分，达到学期最低要求。</p>}
     </section>
-    <section className="review-groups">
-      <h4>跨学期课组</h4>
-      {groups.map(group => <div key={group.id}>
-        <b>{group.name}</b>
-        <p>已通过 {group.passedCredits ?? '未知'} · 预计新增 {group.planned} · 最低 {group.minimumCredits}</p>
-        <small>{group.gap == null ? '差额待确认' : group.gap ? '预计还差 ' + group.gap + ' 学分' : '预计满足要求'}</small>
-      </div>)}
-      {!groups.length && <p>教务未列出有最低学分要求的课组。</p>}
-    </section>
-    <p>按所选课程全部通过估算，已通过的课程不重复计分。选课资格、分班和余量请在教务系统核实。</p>
+    <GroupCredits groups={groups} />
+    <p>按所选课程全部通过估算，已通过课程不重复计分。选课资格、分班和余量以教务为准。</p>
   </aside>
 }
 
 export function ScheduleReview({ study, bells, draft, saved, onClose }: ReviewProps) {
+  const [activeWeek, setActiveWeek] = useState<ActiveWeek>(null)
   const [include, setInclude] = useState(true)
   const [editedName, setName] = useState<string | null>(null)
   const [detail, setDetail] = useState<string | null>(null)
@@ -118,7 +143,8 @@ export function ScheduleReview({ study, bells, draft, saved, onClose }: ReviewPr
     [study, pins, include])
   const sections = saved ? saved.sections : result!.sections
   const audit = useMemo(() => reviewSchedule(study, sections), [study, sections])
-  const grid = useMemo(() => layoutTimetable(sections, null), [sections])
+  // 周次仅筛选左侧网格，右侧核对、班次清单与保存操作始终使用整学期。
+  const grid = useMemo(() => layoutTimetable(sections, null, activeWeek), [sections, activeWeek])
   const focused = useRef<HTMLTableRowElement>(null)
   useLayoutEffect(() => { focused.current?.scrollIntoView({ block: 'center' }) }, [detail])
   const incomplete = audit.missing.length > 0 || !!audit.gap
@@ -148,15 +174,17 @@ export function ScheduleReview({ study, bells, draft, saved, onClose }: ReviewPr
     onClose={saving ? undefined : onClose}>
     <div className="schedule-review">
       <div className="review-toolbar">
-        <div>
-          <button aria-pressed={detail === null} onClick={() => setDetail(null)}><CalendarDays size={15} />周课表</button>
-          <button aria-pressed={detail !== null} onClick={() => setDetail('')}><List size={15} />班次清单 · {sections.length}</button>
+        <div hidden={detail !== null}>
+          <WeekPicker week={activeWeek} onWeek={setActiveWeek} disabled={saving} />
         </div>
+        <button className="review-toggle" onClick={() => setDetail(detail === null ? '' : null)}>
+          {detail !== null ? <><CalendarDays size={15} />返回课表</> : <><List size={15} />班次清单{sections.length > 0 && ' · ' + sections.length}</>}
+        </button>
         {draft ? <>
-          <span>已固定 {draft.pins.size} 门</span>
+          {draft.pins.size > 0 && <span>已固定 {draft.pins.size} 门</span>}
           <label><input type="checkbox" data-action="include-required" checked={include} disabled={saving}
             onChange={e => { setInclude(e.target.checked); setIssue('') }} />自动补齐待修必修课</label>
-        </> : <span>{study.term} · {sections.length} 个教学班</span>}
+        </> : <span>{study.term}</span>}
       </div>
       <div className="review-body">
         <div className="review-preview">
@@ -165,7 +193,7 @@ export function ScheduleReview({ study, bells, draft, saved, onClose }: ReviewPr
             <strong>{result?.invalidPins ? '固定的课无法同时排下' : '还没有排入班次'}</strong>
             <p>{draft ? '可返回选班调整固定条件，或检查必修课的开课情况。' : '请在排课工作台添加课程。'}</p>
           </div> : <>
-            {detail === null && <TimetableGrid activeWeek={null} blocks={grid.blocks} lanesByDay={grid.lanesByDay}
+            {detail === null && <TimetableGrid study={study} activeWeek={activeWeek} blocks={grid.blocks} lanesByDay={grid.lanesByDay}
               bells={bells} highlight={null} inspect={key => setDetail(sectionId(key))} />}
             <div className="review-table" hidden={detail === null}>
               <table aria-label="课表班次清单">
@@ -178,7 +206,7 @@ export function ScheduleReview({ study, bells, draft, saved, onClose }: ReviewPr
                   return <tr key={sectionId(s)} ref={active ? focused : null} data-active={active}
                     data-review-section={s.kch + '-' + s.kxh}>
                     <th>{s.kcm}<code>{s.kch} · {s.kxh} 班</code><small>{s.teachers_norm || '教师待定'}</small></th>
-                    <td>{s.slots.length ? s.slots.map((slot, i) => <div key={i}>{slotTime(slot)} · {slot.zcsm || formatWeeks(slot.skzc)}
+                    <td>{s.slots.length ? s.slots.map((slot, i) => <div key={i}>{slotTime(slot)} · {slotWeeks(slot)}
                       <small>{locationOf(slot)}</small></div>) : '上课时间待定'}</td>
                     <td>{s.xf}</td>
                     <td>{draft ? <>{source}<button disabled={saving} onClick={() => draft.adjust(code)}>调整班次</button></>
@@ -202,7 +230,7 @@ export function ScheduleReview({ study, bells, draft, saved, onClose }: ReviewPr
             <Save size={15} />{saving ? '保存中…' : incomplete ? '另存为新草稿' : '保存为新方案'}
           </button>
         </> : <>
-          <span>核对范围为全学期，切换教学周不会改变结果。</span>
+          <span>核对范围为全学期。</span>
           <button className={primary} data-action="close-audit" onClick={onClose}><CheckCircle2 size={15} />返回工作台</button>
         </>}
       </footer>

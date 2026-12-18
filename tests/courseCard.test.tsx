@@ -24,18 +24,21 @@ function card(section: CourseSection, week: ActiveWeek = null, schedule = bells)
 }
 
 describe('排课工作台课程卡片', () => {
-  it('同号且冲突的候选班只展示课程、教师、学分和实际时间地点，重复时段只列一次', () => {
+  it('候选班合并同一时段，悬停仍可查到完整周次与地点', () => {
     const $ = card({ ...course, kxh: '001', slots: [...course.slots, { ...course.slots[0], jsm: '李老师' }] })
     expect($('h3').text()).toBe('高级语言程序设计')
-    expect($('code').text()).toBe('[11610123 - 001]')
+    expect($('code').text()).toBe('11610123 - 001')
     expect($('.metadata span').map((_, el) => $(el).text()).get()).toEqual(['李老师', '3 学分'])
-    expect($('.schedule-line')).toHaveLength(4)
-    expect($('.schedule-line').eq(0).text()).toContain('周一 10:20–12:00 · 4-14周')
-    expect($('.schedule-line').eq(0).text()).toContain('西区 第一公共教学楼 B405')
-    expect($('.schedule-line').eq(1).text()).toContain('C119')
-    expect($('.schedule-line').eq(2).text()).toContain('周三 13:45–15:25 · 5-14周单周')
+    expect($('.schedule-line')).toHaveLength(2)
+    const monday = $('.schedule-line').eq(0)
+    expect(monday.text()).toContain('周一 10:20–12:00')
+    expect(monday.text()).toContain('西区 B405 / 西区 C119')
+    expect(monday.text()).not.toContain('4-14周')
+    expect(monday.attr('title')).toContain('4-14周 · 西区 第一公共教学楼 B405')
+    expect(monday.attr('title')).toContain('15-19周 · 西区 第一公共教学楼 C119')
+    expect($('.schedule-line').eq(1).attr('title')).toContain('5-14单周')
     expect($('article').text()).not.toMatch(/考试|计算机|专业课|人数|同课程号|时间冲突|详情|第.+节/)
-    expect($('button').text()).toBe('加入方案')
+    expect($('button').attr('title')).toBe('加入方案')
     expect($('article').attr('data-draggable')).toBe('true')
   })
 
@@ -43,7 +46,7 @@ describe('排课工作台课程卡片', () => {
     const $ = card(course, 5)
     expect($('.schedule-line')).toHaveLength(2)
     expect($('article').text()).not.toMatch(/C119|已加入当前方案/)
-    expect($('button').text()).toBe('移出方案')
+    expect($('button').attr('title')).toBe('移出方案')
     expect(card(course, 1)('article').text()).toContain('第 1 周无课')
   })
 

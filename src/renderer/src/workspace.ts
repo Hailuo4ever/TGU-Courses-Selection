@@ -78,6 +78,10 @@ export function formatReportWeeks(weeks: number[]) {
   return formatWeeks(Array.from({ length: WEEK_COUNT }, (_, i) => weeks.includes(i + 1) ? '1' : '0').join(''))
 }
 
+export function slotWeeks(slot: CourseSlot) {
+  return (slot.zcsm || formatWeeks(slot.skzc)).replace(/周([单双]周)/g, '$1')
+}
+
 export function slotTime(slot: CourseSlot) {
   return when(slot.skxq, slot.skjc, endPeriod(slot))
 }

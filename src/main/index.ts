@@ -29,7 +29,7 @@ function createWindow(): BrowserWindow {
     height: 860,
     minWidth: 1024,
     minHeight: 680,
-    backgroundColor: '#eff8f2',
+    backgroundColor: '#ffffff',
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),

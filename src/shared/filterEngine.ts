@@ -11,6 +11,7 @@ export function filterCourses(
   selected: readonly CourseSection[] = [],
   activeWeek: ActiveWeek = null
 ): CourseSection[] {
+  const keyword = teacherText(filters.keyword ?? '')
   const department = filters.kkxsh?.trim()
   const name = filters.kcm?.trim().toLowerCase()
   const code = filters.kch?.trim()
@@ -22,6 +23,8 @@ export function filterCourses(
   const conflicts = filters.noHardConflict ? createHardConflictChecker(selected, activeWeek) : null
 
   return courses.filter(course => {
+    if (keyword && ![course.kcm, course.kch, course.teachers_norm, course.raw_jsm]
+      .some(value => teacherText(value).includes(keyword))) return false
     if (department && department !== course.kkxsh) return false
     if (name && !course.kcm.toLowerCase().includes(name)) return false
     if (code && !course.kch.includes(code)) return false

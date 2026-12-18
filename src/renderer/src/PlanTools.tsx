@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
-  CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, CopyPlus,
-  FileDown, FileUp, ImageDown, Pencil, Plus, Settings2, Trash2
+  ChevronDown, ClipboardList, CopyPlus, Ellipsis, PanelLeftClose, PanelLeftOpen,
+  FileDown, FileUp, ImageDown, Pencil, Plus, Trash2
 } from 'lucide-react'
 import type { ActiveWeek, BellPeriod, Plan, Semester } from '../../shared/types'
-import { WEEK_COUNT } from '../../shared/weekBitmask'
+import type { StudyContext } from '../../shared/scheduleReview'
+import { useTheme } from './Appearance'
+import { WeekPicker } from './WeekPicker'
 import { Checklist } from './Checklist'
 import { nextPlanName, type ManagePlan, type PlanCommand } from './plans'
 import { renderPoster } from './poster'
@@ -12,6 +14,9 @@ import { Dialog, primary, secondary } from './session/Dialog'
 import type { PlanSummary } from './workspace'
 
 export interface PlanControls {
+  study: StudyContext | null
+  collapsed: boolean
+  toggleSearch: () => void
   plans: Plan[]
   semester: Semester | null
   onWeek: (week: ActiveWeek) => void
@@ -25,24 +30,8 @@ interface ToolProps extends PlanControls {
   disabled: boolean
 }
 
-function WeekPicker({ week, onWeek }: { week: ActiveWeek, onWeek: PlanControls['onWeek'] }) {
-  return (
-    <div className="week-picker">
-      <button data-action="prev-week" aria-label="上一周" title={week === 1 ? '返回全学期总览' : '上一周'}
-        disabled={!week} onClick={() => onWeek(week && week > 1 ? week - 1 : null)}><ChevronLeft /></button>
-      <select aria-label="教学周" value={week ?? ''}
-        onChange={e => onWeek(Number(e.target.value) || null)}>
-        <option value="">全学期总览</option>
-        {Array.from({ length: WEEK_COUNT }, (_, i) => <option key={i} value={i + 1}>第 {i + 1} 周</option>)}
-      </select>
-      <button data-action="next-week" aria-label="下一周" title={week ? '下一周' : '第 1 周'}
-        disabled={week === WEEK_COUNT} onClick={() => onWeek((week ?? 0) + 1)}><ChevronRight /></button>
-    </div>
-  )
-}
-
 const titles = {
-  manage: '管理方案', create: '新建方案', rename: '重命名方案', delete: '删除方案', files: '导入与导出'
+  create: '新建方案', rename: '重命名方案', delete: '删除方案', files: '导入与导出'
 }
 
 type Panel = keyof typeof titles | 'checklist'
@@ -52,7 +41,12 @@ function errorMessage(error: unknown) {
   return message.match(/方案文件：([^\r\n]{1,100})$/)?.[1] ?? '操作未完成，请检查本地文件或重新读取方案。'
 }
 
-export function PlanTools({ plans, plan, semester, bells, summary, disabled, managePlan, onWeek }: ToolProps) {
+export function PlanTools({ plans, plan, semester, bells, summary, disabled, managePlan, onWeek,
+  study, collapsed, toggleSearch }: ToolProps) {
+  const { theme } = useTheme()
+  const menu = useId()
+  const more = useRef<HTMLDivElement>(null)
+  const toggleLabel = collapsed ? '展开课程检索' : '收起课程检索'
   const [panel, setPanel] = useState<Panel | null>(null)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -64,6 +58,7 @@ export function PlanTools({ plans, plan, semester, bells, summary, disabled, man
   const duplicate = plans.some(p => p.name === name.trim() && (panel !== 'rename' || p.id !== plan.id))
 
   function open(next: Panel | null) {
+    more.current?.hidePopover()
     setPanel(next)
     setIssue('')
     setNotice('')
@@ -73,13 +68,14 @@ export function PlanTools({ plans, plan, semester, bells, summary, disabled, man
 
   async function run(action: PlanCommand | 'png' | 'json') {
     if (disabled || busy) return
+    more.current?.hidePopover()
     setBusy(true)
     setIssue('')
     setNotice('')
     try {
       let done: boolean
       if (action === 'png' && semester) {
-        const png = await renderPoster(semester, plan, bells, summary)
+        const png = await renderPoster(semester, plan, bells, summary, theme, study)
         done = await window.api.exportPlanPng(plan.id, png)
       } else if (action === 'json') {
         done = await window.api.exportPlanJson(plan.id)
@@ -106,23 +102,31 @@ export function PlanTools({ plans, plan, semester, bells, summary, disabled, man
   return (
     <>
       <div className="plan-tools">
+        <button className="icon-button" data-action="toggle-search" disabled={disabled || busy}
+          title={toggleLabel} aria-label={toggleLabel} aria-expanded={!collapsed}
+          aria-controls="search-pane" onClick={toggleSearch}>
+          {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+        </button>
         <h2 title={plan.name}>
-          <CalendarDays size={19} />
           <span>{plan.name}</span><ChevronDown size={15} />
           <select aria-label="切换方案" value={plan.id} disabled={disabled || busy}
             onChange={e => run({ type: 'switch', id: e.target.value })}>
             {plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </h2>
-        <button data-action="manage-plans" aria-label="管理方案" title="新建、重命名或删除方案"
-          disabled={disabled || busy} onClick={() => open('manage')}><Settings2 />管理</button>
-        <button data-action="clone-plan" aria-label="克隆当前方案" title="克隆当前方案并切换到副本"
-          disabled={disabled || busy} onClick={() => run({ type: 'clone' })}><CopyPlus />克隆</button>
-        <WeekPicker week={week} onWeek={onWeek} />
+        <WeekPicker week={week} onWeek={onWeek} disabled={disabled || busy} />
         <button data-action="checklist" aria-label="抢课速查清单" disabled={disabled || busy}
-          onClick={() => open('checklist')}><ClipboardList />抢课清单</button>
-        <button data-action="files" aria-label="导入与导出" title="导出 PNG、导入或导出 JSON 备份"
-          disabled={disabled || busy} onClick={() => open('files')}><FileDown />导入导出</button>
+          onClick={() => open('checklist')}><ClipboardList size={15} />抢课清单</button>
+        <button className="icon-button" data-action="manage-plans" aria-label="更多方案操作"
+          title="更多方案操作与导入导出" popoverTarget={menu} disabled={disabled || busy}><Ellipsis size={20} /></button>
+        <div id={menu} ref={more} popover="auto" className="plan-menu" aria-label="方案操作">
+          <button data-action="create-plan" onClick={() => open('create')}><Plus />新建方案</button>
+          <button data-action="clone-plan" onClick={() => run({ type: 'clone' })}><CopyPlus />克隆当前方案</button>
+          <button data-action="rename-plan" onClick={() => open('rename')}><Pencil />重命名方案</button>
+          <button data-action="files" onClick={() => open('files')}><FileDown />导入导出</button>
+          <button data-action="delete-plan" disabled={plans.length <= 1} onClick={() => open('delete')}
+            title={plans.length <= 1 ? '本学期至少保留一套方案' : undefined}><Trash2 />删除方案</button>
+        </div>
       </div>
       {!panel && (notice || issue) && (
         <button className="plan-toast" role={issue ? 'alert' : 'status'} onClick={() => open(null)}>
@@ -132,16 +136,7 @@ export function PlanTools({ plans, plan, semester, bells, summary, disabled, man
       {panel === 'checklist' ? <Checklist name={plan.name} summary={summary} onClose={() => open(null)} />
         : panel && (
           <Dialog title={titles[panel]} onClose={busy ? undefined : () => open(null)}>
-            {panel === 'manage' ? (
-              <div className="tool-list">
-                <p>当前方案 <b>{plan.name}</b> · 本学期共 {plans.length} 套</p>
-                <button data-action="create-plan" onClick={() => open('create')}><Plus />新建方案</button>
-                <button data-action="rename-plan" onClick={() => open('rename')}><Pencil />重命名方案</button>
-                <button data-action="delete-plan" disabled={plans.length <= 1} onClick={() => open('delete')}>
-                  <Trash2 />删除方案{plans.length <= 1 && <small>本学期至少保留一套方案</small>}
-                </button>
-              </div>
-            ) : panel === 'files' ? (
+            {panel === 'files' ? (
               <div className="tool-list">
                 <p>{plan.name} · {semester?.zxjxjhm}</p>
                 <button data-action="export-png" disabled={busy || !semester} onClick={() => run('png')}>

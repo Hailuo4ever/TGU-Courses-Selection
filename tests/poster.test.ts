@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createTheme, defaultColor } from '../src/renderer/src/theme'
 import { renderPoster } from '../src/renderer/src/poster'
 import { sectionId, summarizePlan, weekdays } from '../src/renderer/src/workspace'
 import type { ActiveWeek, BellPeriod, CourseSection, PlanItem } from '../src/shared/types'
@@ -53,7 +54,7 @@ describe('离线课表海报', () => {
     expect(canvas.toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/png')
     expect(ctx.scale).toHaveBeenCalledWith(2, 2)
     expect([canvas.width, canvas.height]).toEqual([boxes[0].w * 2, boxes[0].h * 2])
-    expect(boxes.filter(r => r.color === '#fff' || r.color === '#f5fbf7')).toHaveLength(70)
+    expect(boxes.filter(r => r.color === '#fff' || r.color === createTheme(defaultColor).soft)).toHaveLength(70)
     for (const item of [
       semester.zxjxjhm, plan.name, '全学期总览', '2已选门数', '6总学分', '4周学时',
       ...weekdays, ...bells.map(b => b.start_time + '–' + b.end_time), '上午 · 1', '下午 · 5', '晚上 · 10',
@@ -73,6 +74,18 @@ describe('离线课表海报', () => {
     await renderPoster(semester, plan, bells, summary([language], week))
     for (const value of [`第 ${week} 周`, `${hours}本周`, '3总学分', ...rooms]) expect(text()).toContain(value)
     for (const value of hidden) expect(text()).not.toContain(value)
+  })
+
+  it('单周 PNG 跟随主题色，仅显示该周的教师和教室', async () => {
+    const theme = createTheme('#2957b6')
+    const course = { ...language, kclbdm: '8', teachers_norm: '陈老师, 王老师',
+      slots: language.slots.map((slot, index) => ({ ...slot, jsm: index % 2 ? '王老师' : '陈老师' })) }
+    const { text, boxes } = mockCanvas()
+    await renderPoster(semester, plan, bells, summary([course], 5), theme)
+    expect(text()).toContain('陈老师')
+    expect(text()).not.toMatch(/王老师|04 班|4-14周|单周/)
+    expect(boxes.some(b => b.color === theme.courses.required.fill)).toBe(true)
+    expect(boxes.some(b => b.color === theme.brand)).toBe(true)
   })
 
   it('硬冲突分轨标红，切周后恢复全宽及正常配色', async () => {

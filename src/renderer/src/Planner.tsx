@@ -47,6 +47,7 @@ export function Planner({ data, access, training, pending, changePlan, managePla
     [catalog, items, activeWeek, study])
   const [dragging, setDragging] = useState<CourseSection | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  const [collapsed, setCollapsed] = useState(false)
   const [diagnosing, setDiagnosing] = useState(false)
   const [highlight, setHighlight] = useState<ConflictReport | null>(null)
   const [search, setSearch] = useState({ candidates, revision: 0, kch: '' })
@@ -62,6 +63,7 @@ export function Planner({ data, access, training, pending, changePlan, managePla
 
   function showAlternatives(kch: string) {
     closeDiagnostics()
+    setCollapsed(false)
     // 开始一次新检索，连同折叠、分页、院系输入和所有附加条件一起重置。
     setSearch(previous => ({ candidates, kch, revision: previous.revision + 1 }))
   }
@@ -74,8 +76,8 @@ export function Planner({ data, access, training, pending, changePlan, managePla
         if (dragging && over?.id === planTarget) changePlan(dragging, 'add')
         setDragging(null)
       }}>
-      <main className="workspace" data-dragging={!!dragging}>
-        <div className="search-pane">
+      <main className="workspace" data-dragging={!!dragging} data-collapsed={collapsed}>
+        <div className="search-pane" id="search-pane" hidden={collapsed}>
           {candidates ? (
             <CourseSearch key={search.revision} initialCode={search.kch} courses={candidates} bells={bells}
               dictionaries={dictionaries} summary={summary} canEdit={!!plan}
@@ -94,11 +96,13 @@ export function Planner({ data, access, training, pending, changePlan, managePla
             bells={bells} onHighlight={setHighlight}
             onClose={closeDiagnostics} />}
         </div>
-        <PlanOverview plan={plan} plans={plans} semester={semester} managePlan={managePlan}
+        <PlanOverview collapsed={collapsed} study={study}
+          toggleSearch={() => { closeDiagnostics(); setCollapsed(!collapsed) }}
+          plan={plan} plans={plans} semester={semester} managePlan={managePlan}
           onAudit={study ? () => setAudit(true) : undefined}
           onWeek={setActiveWeek} bells={bells} summary={summary} changePlan={changePlan}
           pending={pending} saveFailed={saveFailed} dragging={dragging} onAlternatives={candidates ? showAlternatives : undefined}
-          diagnosing={diagnosing} onDiagnostics={diagnosing ? closeDiagnostics : () => setDiagnosing(true)}
+          diagnosing={diagnosing} onDiagnostics={diagnosing ? closeDiagnostics : () => { setCollapsed(false); setDiagnosing(true) }}
           highlight={highlight && summary.reports.includes(highlight) ? highlight : null} />
         {audit && study && plan && <ScheduleReview study={study} bells={bells} onClose={() => setAudit(false)}
           saved={{ name: plan.name, sections: summary.selected, missing: items.filter(item => item.missing) }} />}

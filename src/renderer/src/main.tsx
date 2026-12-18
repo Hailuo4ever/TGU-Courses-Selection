@@ -5,6 +5,7 @@ import { WorkspaceViews } from './session/SessionBar'
 import { Planner } from './Planner'
 import { PlanReadError, updatePlans, type ManagePlan } from './plans'
 import { readWorkspace, sectionId, type ChangePlan, type Workspace } from './workspace'
+import { ThemeProvider } from './Appearance'
 import './style.css'
 
 function preferredPlan(term: string) {
@@ -122,4 +123,4 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(<ThemeProvider><App /></ThemeProvider>)

@@ -89,6 +89,7 @@ export interface PlanItem extends CourseKey {
 }
 
 export interface CourseFilters {
+  keyword?: string
   kkxsh?: string
   kcm?: string
   kch?: string

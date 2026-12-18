@@ -46,9 +46,9 @@ describe('分组诊断', () => {
   })
 
   it.each([
-    [2, 'HIGH · 紧邻课间跨区', '课间仅 20 分钟'],
-    [4, 'LUNCH · 午间跨区', '间隔 105 分钟'],
-    [8, 'EVENING · 傍晚跨区', '间隔 50 分钟']
+    [2, '紧邻课间跨区', '课间仅 20 分钟'],
+    [4, '午间跨区', '间隔 105 分钟'],
+    [8, '傍晚跨区', '间隔 50 分钟']
   ] as const)('第 %i 节后的跨区路线按上课顺序显示，间隔按本地作息计算', (end, risk, gap) => {
     const earlier = { ...course, slots: [{ ...course.slots[0], skjc: end - 1, skzc: '101010101' }] }
     const later = { ...lab, slots: [{ ...lab.slots[0], skjc: end + 1 }] }
@@ -81,7 +81,7 @@ describe('已选班次详情', () => {
     expect(slots.eq(0).text()).toContain('10:20–12:00')
     expect(slots.eq(0).text()).toContain('西区 第一公共教学楼 B405')
     expect(slots.eq(1).text()).toContain('C119')
-    expect(slots.eq(3).text()).toContain('15-20周单周')
+    expect(slots.eq(3).text()).toContain('15-20单周')
     expect($('dl').text()).toContain('上课班级未指定')
     expect($('[data-issue]')).toHaveLength(3)
     expect($('[data-issue="CROSS_CAMPUS_WARNING"]').text()).not.toContain('11610123-666')

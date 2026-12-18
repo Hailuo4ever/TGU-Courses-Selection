@@ -1,18 +1,11 @@
 import type { BellPeriod, Plan, Semester } from '../../shared/types'
-import { compactSegments, courseTheme, layoutTimetable } from './timetable'
-import { locationOf, weekdays, type PlanSummary } from './workspace'
+import type { StudyContext } from '../../shared/scheduleReview'
+import { courseTone, createTheme, defaultColor, type Theme } from './theme'
+import { blockTeachers, compactSegments, layoutTimetable } from './timetable'
+import { weekdays, type PlanSummary } from './workspace'
 
 // 保持与工作台的课程色、时间冲突色一致。画布不读取 DOM 或加载外部图片。
-const colors = [
-  ['#214eaa', '#e4eeff', '#4a82ef'], ['#006a60', '#ddf6ed', '#19af96'],
-  ['#6442ab', '#f0eaff', '#9570eb'], ['#93481a', '#ffeedc', '#f39244'],
-  ['#0d607e', '#dcf3fc', '#31a6ce'], ['#3b681b', '#edf7df', '#79ac42'],
-  ['#9d3977', '#fbe8f4', '#d26aa3']
-]
-const conflict = ['#ad2139', '#fff0f2', '#de3c4f']
-const ink = '#17382c'
-const muted = '#526e60'
-const brand = '#11764f'
+const conflict = { ink: '#ad2139', fill: '#fff0f2', accent: '#de3c4f' }
 const scale = 2
 const margin = 36
 const axis = 132
@@ -46,7 +39,9 @@ function positions(start: number, sizes: number[]) {
   return edges
 }
 
-function measurePoster(ctx: CanvasRenderingContext2D, plan: Plan, summary: PlanSummary) {
+function measurePoster(ctx: CanvasRenderingContext2D, plan: Plan, summary: PlanSummary,
+  theme: Theme, study?: StudyContext | null) {
+  const { muted } = theme
   const { blocks, lanesByDay } = layoutTimetable(summary.selected, null, summary.activeWeek)
   const columns = positions(margin + axis, lanesByDay.map(n => 190 * n))
   const width = columns[7] + margin
@@ -58,15 +53,16 @@ function measurePoster(ctx: CanvasRenderingContext2D, plan: Plan, summary: PlanS
     const x = columns[day - 1] + laneWidth * lane + 4
     const contentWidth = laneWidth - 34
     const name = wrap(ctx, course.kcm, contentWidth, font(18, 700))
-    const rooms = summary.activeWeek === null
-      ? compactSegments(slots).map(s => `${s.weeks} · ${s.room}`)
-      : [...new Set(slots.map(locationOf))]
-    const info = [...rooms, `${course.teachers_norm || '教师待定'} · ${course.kxh} 班`]
-      .flatMap(line => wrap(ctx, line, contentWidth, font(15)))
+    const segments = compactSegments(slots)
+    const teachers = blockTeachers(course, slots)
+    const lines = summary.activeWeek === null
+      ? [...segments.map(s => `${s.weeks} · ${s.room}`), `${teachers} · ${course.kxh} 班`]
+      : [teachers, ...new Set(segments.map(s => s.room))]
+    const info = lines.flatMap(line => wrap(ctx, line, contentWidth, font(15)))
     const contentHeight = name.length * 25 + 6 + info.length * 22
     const required = Math.ceil((contentHeight + 32) / (end - start + 1))
     for (let i = start - 1; i < end; i++) heights[i] = Math.max(heights[i], required)
-    const palette = conflicts.length ? conflict : colors[courseTheme(course)]
+    const palette = conflicts.length ? conflict : theme.courses[courseTone(course, study)]
     return { name, info, contentHeight, x, width: laneWidth - 8, start, end, palette }
   })
   const rows = positions(top + dayHeader, heights)
@@ -78,7 +74,7 @@ function measurePoster(ctx: CanvasRenderingContext2D, plan: Plan, summary: PlanS
   }
   const notes = [
     { label: '无固定排课', items: online, color: muted },
-    { label: '停开或缺失', items: missing, color: conflict[0] }
+    { label: '停开或缺失', items: missing, color: conflict.ink }
   ].filter(note => note.items.length).map(note => ({
     ...note, lines: wrap(ctx, note.items.join('　·　'), width - margin * 2 - axis, font(16))
   }))
@@ -86,11 +82,13 @@ function measurePoster(ctx: CanvasRenderingContext2D, plan: Plan, summary: PlanS
   return { width, height, title, top, cards, columns, rows, notes }
 }
 
-export async function renderPoster(semester: Semester, plan: Plan, bells: BellPeriod[], summary: PlanSummary) {
+export async function renderPoster(semester: Semester, plan: Plan, bells: BellPeriod[], summary: PlanSummary,
+  theme = createTheme(defaultColor), study?: StudyContext | null) {
+  const { ink, brand, muted } = theme
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('方案文件：无法创建课表画布。')
-  const { width, height, title, top, cards, columns, rows, notes } = measurePoster(ctx, plan, summary)
+  const { width, height, title, top, cards, columns, rows, notes } = measurePoster(ctx, plan, summary, theme, study)
   // 在分配像素缓冲区前与主进程的 PNG 上限对齐。
   if (Math.max(width, height) * scale > 12000 || width * height * scale ** 2 > 32_000_000) {
     throw new Error('方案文件：课表图片过大，请切换到单周视图或减少重叠课程后重试。')
@@ -119,21 +117,21 @@ export async function renderPoster(semester: Semester, plan: Plan, bells: BellPe
   const tableWidth = right - margin
   const overview = summary.activeWeek === null
   const view = overview ? '全学期总览' : `第 ${summary.activeWeek} 周`
-  rect(0, 0, width, height, '#eff8f2')
+  rect(0, 0, width, height, theme.tint)
   rect(margin, 31, 6, 19, brand, 3)
   text(`天津工业大学   /   ${semester.zxjxjhm || semester.zxjxjhh}`,
     margin + 17, 41, font(18, 600), brand, 'left', tableWidth - 670)
   title.forEach((line, i) => text(line, margin, 85 + 44 * i, font(36, 700), ink))
   const center = top / 2
-  rect(right - 628, center - 22, 150, 44, '#d3f1df', 12)
-  text(view, right - 553, center, font(20, 700), '#095c3e', 'center')
+  rect(right - 628, center - 22, 150, 44, theme.mint, 12)
+  text(view, right - 553, center, font(20, 700), theme.brandDeep, 'center')
   const stats = [
     ['已选门数', summary.courseCount], ['总学分', summary.uniqueCredits],
     [overview ? '周学时（节）' : '本周（节）', summary.hours]
   ]
   stats.forEach(([label, value], i) => {
     const x = right - 365 + i * 145
-    if (i) rect(x - 73, center - 23, 1, 46, '#c9ded1')
+    if (i) rect(x - 73, center - 23, 1, 46, theme.edge)
     text(String(value), x, center - 11, font(32, 700), ink, 'center', 128)
     text(String(label), x, center + 20, font(16), muted, 'center')
   })
@@ -141,22 +139,22 @@ export async function renderPoster(semester: Semester, plan: Plan, bells: BellPe
   rect(margin, top, tableWidth, dayHeader + 12, brand, 14)
   text('节次', margin + axis / 2, top + dayHeader / 2, font(17, 600), '#fff', 'center')
   weekdays.forEach((day, i) => text(day, (columns[i] + columns[i + 1]) / 2, top + dayHeader / 2,
-    font(18, 600), i < 5 ? '#fff' : '#d3f1df', 'center'))
-  rect(margin, rows[0], tableWidth, rows[10] - rows[0], '#d4e5db')
+    font(18, 600), '#fff', 'center'))
+  rect(margin, rows[0], tableWidth, rows[10] - rows[0], theme.edge)
   const parts = { morning: '上午', afternoon: '下午', evening: '晚上' }
   for (const { period, start_time, end_time, day_part } of bells) {
     const gap = period === 5 || period === 9 ? 4 : 1
     const y = rows[period - 1] + gap
     const h = rows[period] - y
-    rect(margin + 1, y, axis - 1, h - 1, '#e4f7eb')
+    rect(margin + 1, y, axis - 1, h - 1, theme.mint)
     text(`${parts[day_part]} · ${period}`, margin + axis / 2, y + h / 2 - 12, font(16, 600), ink, 'center')
     text(`${start_time}–${end_time}`, margin + axis / 2, y + h / 2 + 13, font(15), muted, 'center')
     weekdays.forEach((_, i) => rect(columns[i] + 1, y, columns[i + 1] - columns[i] - 1,
-      h - 1, i < 5 ? '#fff' : '#f5fbf7'))
+      h - 1, i < 5 ? '#fff' : theme.soft))
   }
 
   for (const card of cards) {
-    const { x, width: w, start, end, palette: [color, fill, accent] } = card
+    const { x, width: w, start, end, palette: { ink: color, fill, accent } } = card
     const y = rows[start - 1] + 5
     const h = rows[end] - y - 4
     rect(x, y, w, h, fill, 10)
@@ -183,8 +181,9 @@ export async function renderPoster(semester: Semester, plan: Plan, bells: BellPe
     noteY += 10
   }
   const { hard, duplicate, crossCampus } = summary
-  text(`时间冲突 ${hard}     /     同号警告 ${duplicate}     /     跨校区连堂 ${crossCampus}`,
-    margin, height - 35, font(16, 600), hard ? conflict[0] : muted)
+  const risks = [hard && '时间冲突 ' + hard, duplicate && '同号警告 ' + duplicate, crossCampus && '跨校区连堂 ' + crossCampus]
+    .filter(Boolean).join('   /   ')
+  if (risks) text(risks, margin, height - 35, font(16, 600), hard ? conflict.ink : muted)
   text('本地规划课表，实际安排以教务系统为准', right, height - 35, font(16), muted, 'right')
 
   // 直接编码为字节，不创建 data: 或 blob: URL。

@@ -2,16 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, ClipboardCopy, Copy, TriangleAlert } from 'lucide-react'
 import { detectConflicts } from '../../shared/conflictEngine'
 import type { CourseSection } from '../../shared/types'
-import { formatWeeks } from '../../shared/weekBitmask'
 import { Dialog, primary } from './session/Dialog'
-import { sectionId, slotTime, type PlanSummary } from './workspace'
+import { sectionId, slotTime, slotWeeks, type PlanSummary } from './workspace'
 
 const headings = ['课程名', '课程号 (KCH)', '课序号 (KXH)', '学分', '教师', '排课时间']
 
 function times(course: CourseSection) {
   const slots = course.slots.toSorted((a, b) =>
     a.skxq - b.skxq || a.skjc - b.skjc || a.skzc.indexOf('1') - b.skzc.indexOf('1'))
-  return [...new Set(slots.map(s => slotTime(s) + ' · ' + (s.zcsm || formatWeeks(s.skzc))))]
+  return [...new Set(slots.map(s => slotTime(s) + ' · ' + slotWeeks(s)))]
 }
 
 export function checklistText(courses: CourseSection[]) {

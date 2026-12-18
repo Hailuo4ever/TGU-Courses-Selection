@@ -13,7 +13,9 @@ function launch() {
   const dir = mkdtempSync(join(tmpdir(), 'tgu-smoke-'))
   const db = join(dir, 'test.sqlite')
   try {
-    const child = spawnSync(electron, [fileURLToPath(import.meta.url), `--user-data-dir=${dir}`, '--no-error-dialogs'], {
+    // 工作台重载后仍需连续渲染帧，含窗口被其他应用遮挡的情况。
+    const child = spawnSync(electron, [fileURLToPath(import.meta.url), `--user-data-dir=${dir}`,
+      '--no-error-dialogs', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], {
       env: { ...process.env, TGU_DB_PATH: db },
       stdio: 'inherit',
       timeout: 150000
@@ -40,8 +42,7 @@ async function inspectPage(waitFor) {
   return {
     health, plans, items, semester, dictionaries, periods: bells.length, courses, cancelled,
     heading: document.querySelector('h1')?.innerText,
-    byline: document.querySelector('header .byline')?.innerText,
-    repository: document.querySelector('header .byline > a:only-child[target="_blank"]')?.href,
+    appearance: !!document.querySelector('header [data-action="appearance"]'),
     empty: document.body.innerText.includes('个人培养方案') && !!document.querySelector('.study-intro'),
     isolated: typeof require === 'undefined' && typeof process === 'undefined' &&
       typeof window.ipcRenderer === 'undefined',
@@ -109,6 +110,12 @@ function makeCatalog(fixture) {
   section('11610325-02', '软件工程', '01', [[5, 3, 'C204'], [2, 7, 'B201']])
   section('11610328-01', '人工智能导论', '02', [[4, 9, 'C104'], [6, 5, 'C104']])
   section('11610330-02', '操作系统', '01', [[3, 1, 'B407'], [5, 1, 'B407']])
+  // 仅测试用的教师简称，保留通识课的缺失教师场景。
+  const teachers = {
+    '11610123': '陈老师', '11610503': '林老师', '11210010': '刘老师', '11610405': '赵老师',
+    '11610321': '张老师', '11610325': '徐老师', '11610328': '李老师', '11610330': '王老师'
+  }
+  for (const course of records) if (teachers[course.KCH]) course.JSM = teachers[course.KCH]
   while (records.length < pageContext.totalCount) {
     const i = records.length
     const KCH = String(12000000 + i)
@@ -138,11 +145,13 @@ function installOfflineFixtures(win) {
   const { records, pageContext, details } = makeCatalog(fixture)
   const guidance = JSON.parse(fixture('guidance.json'))
   const inPlan = new Map(records.slice(0, plannedSections).map(course => [course.KCH, course]))
-  for (const { KCH, KCM, XF } of inPlan.values()) {
-    guidance.list[0].cjList.push({
-      id: { courseNumber: KCH }, courseName: KCM, credit: XF, courseAttributeName: '任选'
-    })
-  }
+  const attributes = { '11610123': '必修', '11610321': '必修', '11610330': '限选', '11610405': '限选' }
+  guidance.list.push({
+    zxjxjhh: '2026-2027-1-1', zxjxjhm: '2026-2027学年秋', xdxf: 0, xdmc: 0,
+    cjList: Array.from(inPlan.values(), ({ KCH, KCM, XF }) => ({
+      id: { courseNumber: KCH }, courseName: KCM, credit: XF, courseAttributeName: attributes[KCH] ?? '任选'
+    }))
+  })
   const html = fixture('index.html')
   const page = win.webContents
   assert.notEqual(store, page.session)
@@ -200,9 +209,10 @@ async function checkSession(win, { store, origin, index }) {
   child.close()
   assert.deepEqual(await result, { authenticated: false, cancelled: true })
 
-  await runInPage(page, async waitFor => {
+  await runInPage(page, async (waitFor, repository) => {
     document.querySelector('[data-action="connect"]').click()
     await waitFor(() => document.querySelector('[data-action="cookie"]'), '手动登录入口')
+    if (document.querySelector('dialog a[target="_blank"]')?.href !== repository) throw new Error('GitHub 链接异常')
     document.querySelector('[data-action="cookie"]').click()
     await waitFor(() => document.querySelector('dialog input[type="password"]') &&
       document.querySelector('dialog').innerText.includes('JSESSIONID'), 'Cookie 提示')
@@ -216,7 +226,7 @@ async function checkSession(win, { store, origin, index }) {
     }
     const choices = Array.from(term.options, option => option.value).filter(Boolean)
     if (choices.join() !== '2026-2027-1-1,2025-2026-2-1') throw new Error('教务可选学期不完整')
-  })
+  }, pkg.githubUrl)
   await captureWorkbench(page, 'smoke-current-term')
   await runInPage(page, async waitFor => {
     document.querySelector('dialog [aria-label="关闭"]').click()
@@ -249,6 +259,8 @@ async function checkTrainingPlan(page, offline) {
   await runInPage(page, async waitFor => {
     const find = selector => document.querySelector(selector)
     find('[data-action="view-study"]').click()
+    await waitFor(() => !find('dialog') && find('[data-term="2098-2099学年秋"]'), '可选择学期')
+    find('[data-term="2098-2099学年秋"]').click()
     await waitFor(() => !find('dialog') && find('[data-study-course="00A101"]'), '从抓取摘要打开学期清单')
     const input = find('input[aria-label="入学年份"]')
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '2097')
@@ -270,6 +282,7 @@ async function checkTrainingPlan(page, offline) {
     await waitFor(() => !!find('.study-panels'), '未同步时仍能回到学期清单')
   })
   await captureWorkbench(page, 'smoke-study')
+  await captureMinimum(page, 'smoke-study-min', '.app-bar, .study-heading, .study-toolbar, .study-panels')
   await runInPage(page, async waitFor => {
     document.querySelector('[data-action="planner"]').click()
     await waitFor(() => document.querySelector('[data-action="planner"]').getAttribute('aria-pressed') === 'true' &&
@@ -304,12 +317,12 @@ async function exerciseWorkbench(waitFor, total) {
     field.dispatchEvent(new Event('change', { bubbles: true }))
   }
   function count(n) {
-    return find('[data-results]')?.textContent.replace(/\s/g, '').includes(`显示${n}/共${total}个教学班`)
+    return find('[data-results]')?.textContent.replace(/\s/g, '') === `${n}/${total}个教学班`
   }
   async function add(key) {
     click('toggle', card(key))
     await waitFor(() => find(chosen(key)) && find(card(key))?.dataset.added === 'true' &&
-      find(card(key)).innerText.includes('移出方案'), '加入 ' + key)
+      find(card(key) + ' [data-action="toggle"]').title === '移出方案', '加入 ' + key)
   }
 
   click('choose-term')
@@ -336,6 +349,16 @@ async function exerciseWorkbench(waitFor, total) {
     throw new Error('本地检索不应包含课余量')
   }
   const rendered = document.querySelectorAll('[data-course]').length
+  if (!find('#conditions').hidden || find('.plan-shelf')) throw new Error('高级筛选和空收纳区应默认隐藏')
+  fill('keyword', '高级语言')
+  await waitFor(() => count(2), '统一搜索课程名')
+  fill('keyword', '陈老师')
+  await waitFor(() => count(2) && find(card(first)), '统一搜索教师')
+  fill('keyword', '11610503')
+  await waitFor(() => count(1) && find(card(second)), '统一搜索课程号')
+  click('reset')
+  click('filters')
+  await waitFor(() => !find('#conditions').hidden && count(total), '展开更多筛选')
   const department = find('input[name="kkxsh"]')
   department.focus()
   fill('kkxsh', '计算')
@@ -356,6 +379,12 @@ async function exerciseWorkbench(waitFor, total) {
   click('next-page')
   await waitFor(() => !find(card(first)) && document.querySelectorAll('[data-course]').length === total - 50,
     '下一页仅展示培养方案内剩余的教学班')
+  const width = find('.overview').clientWidth
+  click('toggle-search')
+  await waitFor(() => !find('.search-pane').offsetWidth && find('.overview').clientWidth > width, '全宽课表')
+  click('toggle-search')
+  await waitFor(() => find('.search-pane').offsetWidth && !find(card(first)) &&
+    find('.pager input').value === '2' && !find('#conditions').hidden, '恢复筛选与页码')
   fill('kch', String(12000000 + total))
   await waitFor(() => count(0) && !find('[data-course]'), '同名的方案外课程不能通过课号搜到')
   fill('kch', '')
@@ -378,6 +407,8 @@ async function exerciseWorkbench(waitFor, total) {
   find('input[name="noHardConflict"]').click()
   await waitFor(() => count(total - 1) && !find(card(other)), '无冲突筛选')
   click('inspect', chosen(first))
+  await waitFor(() => find('dialog [data-action="remove"]'), '打开课表详情')
+  find('dialog details:not([open]) summary')?.click()
   await waitFor(() => find('dialog [data-action="remove"]') &&
     ['未指定', 'B405', 'C119', 'B407'].every(text => find('dialog').innerText.includes(text)), '课表分段详情')
   click('remove', 'dialog')
@@ -451,7 +482,7 @@ async function dragCourse(page, key, conflicts, finish = 'drop') {
       if (!block.offsetWidth || !block.offsetHeight || style.visibility === 'hidden') throw new Error('预览不可见')
       if (block.dataset.conflict === 'true') {
         const [r, g, b] = style.borderTopColor.match(/\d+/g).map(Number)
-        if (r <= g + 100 || r <= b + 100 || !block.textContent.includes('高等数学')) {
+        if (r <= g + 100 || r <= b + 100 || !document.querySelector('.drop-instruction')?.textContent.includes('高等数学')) {
           throw new Error('冲突落点必须标红并提示冲突课程')
         }
       } else if (style.borderTopStyle !== 'dashed') throw new Error('安全预览缺少虚线')
@@ -501,16 +532,21 @@ async function exerciseTimetable(waitFor, extra) {
   }
   find('[name="noHardConflict"]').click()
   await waitFor(() => !find('[data-course="11610123-01"]'), '筛选遮蔽替代班次')
+  find('[data-action="toggle-search"]').click()
+  await waitFor(() => !find('.search-pane').offsetWidth, '全宽课表保留筛选')
   find(chosen('11610123-04') + ' [data-action="inspect"]').click()
   await waitFor(() => find('dialog [data-action="alternatives"]'), '查看同课程号其他班次入口')
   find('dialog [data-action="alternatives"]').click()
   await waitFor(() => !find('dialog') && find('[name="kch"]').value === '11610123' &&
     !find('[name="noHardConflict"]').checked &&
-    all('[data-course]').length === 2 && find('[data-course="11610123-01"]'), '清除遮蔽条件并检索同号班次')
+    all('[data-course]').length === 2 && find('[data-course="11610123-01"]').offsetWidth, '展开并检索同号班次')
   find('[data-action="reset"]').click()
   await waitFor(() => all('[data-course]').length === 50, '重置后显示完整首页')
+  if (!find('#conditions').hidden) find('[data-action="filters"]').click()
+  find('[data-action="toggle-search"]').click()
+  await waitFor(() => !find('.search-pane').offsetWidth, '全宽查看诊断前')
   find('[data-action="diagnostics"]').click()
-  await waitFor(() => find('[data-report="HARD_TIME_CONFLICT"]'), '冲突诊断列表')
+  await waitFor(() => find('[data-report="HARD_TIME_CONFLICT"]')?.offsetWidth, '展开冲突诊断列表')
   const reports = type => all(`[data-report="${type}"]`).map(row => row.innerText.replace(/\s/g, ''))
   const hard = reports('HARD_TIME_CONFLICT')
   const duplicate = reports('DUPLICATE_COURSE_CODE')
@@ -531,6 +567,8 @@ async function checkGrid(waitFor, minimum) {
     return node.scrollWidth > node.clientWidth || box.right > innerWidth || box.bottom > innerHeight ||
       box.left < 0 || box.top < 0 || !box.height || !box.width
   })
+  const current = getComputedStyle(document.querySelector('.workspace-switch [aria-pressed=true]'))
+  if (current.color === current.backgroundColor) overflow.push('当前页面文字与底色相同')
   const toolbar = document.querySelector('.result-toolbar')
   if (toolbar.scrollWidth > toolbar.clientWidth || toolbar.clientHeight > 50) overflow.push('.result-toolbar')
   const grid = document.querySelector('.timetable-scroll')
@@ -555,7 +593,8 @@ async function checkGrid(waitFor, minimum) {
     const mate = one.find(block => Math.abs(block.getBoundingClientRect().top - right.top) < 1)
     if (!mate) return false
     const left = mate.getBoundingClientRect()
-    if (!conflict && (!mate.textContent.includes('单周') || !two[0].textContent.includes('双周'))) return false
+    if (!conflict && (!mate.title.includes('单周') || !two[0].title.includes('双周'))) return false
+    if ([mate, two[0]].some(node => /周|班/.test(node.textContent))) return false
     if ([left, right].some(box => box.left < origin.left || box.right > origin.right ||
       box.top < origin.top || box.top >= origin.bottom || box.bottom <= origin.bottom)) return false
     return (left.right <= right.left || right.right <= left.left) &&
@@ -577,6 +616,27 @@ async function captureWorkbench(page, name) {
   const image = await page.capturePage()
   assert.ok(!image.isEmpty())
   writeFileSync(new URL('../out/' + name + '.png', import.meta.url), image.toPNG())
+}
+
+async function captureMinimum(page, name, selector) {
+  const win = electron.BrowserWindow.fromWebContents(page)
+  const original = win.getSize()
+  win.setSize(1024, 680)
+  try {
+    const overflow = await runInPage(page, async (waitFor, selector) => {
+      await waitFor(() => innerWidth <= 1024 && innerHeight <= 680, '最小窗口')
+      return [...document.querySelectorAll(selector)].filter(node => {
+        const rect = node.getBoundingClientRect()
+        return !node.offsetWidth || node.scrollWidth > node.clientWidth + 1 ||
+          rect.left < 0 || rect.right > innerWidth || rect.bottom > innerHeight
+      }).map(node => node.className)
+    }, selector)
+    await captureWorkbench(page, name)
+    assert.deepEqual(overflow, [], name + ' 最小窗口布局')
+  } finally {
+    win.setSize(...original)
+    await runInPage(page, async waitFor => waitFor(() => innerWidth > 1024, '恢复窗口尺寸'))
+  }
 }
 
 async function captureGrid(page, minimum) {
@@ -611,7 +671,7 @@ async function checkDiagnostics(page) {
     await waitFor(() => !document.querySelector('[data-report], [data-highlighted="true"]'), '关闭诊断并取消高亮')
     document.querySelector('[data-plan-course="11610503-02"] [data-action="inspect"]').click()
     await waitFor(() => document.querySelector('dialog [data-issue="HARD_TIME_CONFLICT"]') &&
-      document.querySelector('dialog [data-issue="CROSS_CAMPUS_WARNING"]')?.innerText.includes('EVENING'),
+      document.querySelector('dialog [data-issue="CROSS_CAMPUS_WARNING"]')?.innerText.includes('傍晚跨区'),
     '课表块详情包含所有相关诊断')
   })
   await captureWorkbench(page, 'smoke-details')
@@ -642,8 +702,10 @@ function plannerControls(waitFor) {
     field.dispatchEvent(new Event('change', { bubbles: true }))
   }
   async function dialog(launcher, command) {
-    click(launcher)
-    await waitFor(() => action(command), command)
+    click('manage-plans')
+    await waitFor(() => find('.plan-menu:popover-open'), '展开更多操作')
+    if (launcher === 'files') click('files')
+    await waitFor(() => action(command)?.offsetWidth, command)
     click(command)
   }
   async function manage(command, name) {
@@ -665,10 +727,56 @@ function runInPlanner(page, step, ...args) {
   return page.executeJavaScript('(' + step + ')((' + plannerControls + ')(' + waitFor + '), ...' + JSON.stringify(args) + ')')
 }
 
+async function checkAppearance(page) {
+  const brand = await runInPlanner(page, async ({ click, action, find, waitFor }) => {
+    const color = () => getComputedStyle(document.documentElement).getPropertyValue('--brand')
+    const original = color()
+    const input = value => {
+      const hex = action('theme-hex')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(hex, value)
+      hex.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    click('appearance')
+    await waitFor(() => action('theme-hex'), '打开外观设置')
+    input('#bad')
+    await waitFor(() => action('theme-save').disabled && color() === original, '非法颜色不生效')
+    input('#fdfddd')
+    await waitFor(() => !action('theme-save').disabled && color() !== original, '浅色主题预览')
+    click('theme-reset')
+    await waitFor(() => color() === original, '恢复默认颜色')
+    find('dialog [aria-label="紫藤"]').click()
+    await waitFor(() => color() !== original, '预设色实时预览')
+    find('dialog [aria-label="关闭"]').click()
+    await waitFor(() => !find('dialog') && color() === original, '取消恢复原颜色')
+    click('appearance')
+    await waitFor(() => action('theme-hex'), '重新选择颜色')
+    input('#365bb7')
+    await waitFor(() => color() !== original && !action('theme-save').disabled, '自选主题色')
+    return color()
+  })
+  // 颜色预览使用短过渡，待按钮与文字完成变色后再截图。
+  await page.executeJavaScript('Promise.all(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => {})))')
+  await captureWorkbench(page, 'smoke-appearance')
+  await runInPlanner(page, async ({ click, find, waitFor, all }) => {
+    click('theme-save')
+    await waitFor(() => !find('dialog') && localStorage.getItem('tgu.theme')?.toLowerCase() === '#365bb7', '保存主题')
+    const blocks = all('.slot-block')
+    if (new Set(blocks.map(block => block.dataset.theme)).size < 4) throw new Error('课程色阶不完整')
+    click('toggle-search')
+    await waitFor(() => !find('.search-pane').offsetWidth, '展开大课表')
+  })
+  await captureWorkbench(page, 'smoke-wide')
+  await runInPlanner(page, async ({ click, find, waitFor }) => {
+    click('toggle-search')
+    await waitFor(() => find('.search-pane').offsetWidth, '恢复双栏')
+  })
+  return brand
+}
+
 async function checkPlans(page, expected) {
   const original = await runInPlanner(page, async ({ waitFor, click, action, plans, hours }) => {
     click('manage-plans')
-    await waitFor(() => action('delete-plan')?.disabled, '禁删唯一方案')
+    await waitFor(() => action('delete-plan')?.offsetWidth && action('delete-plan').disabled, '禁删唯一方案')
     return { id: plans().value, hours: hours(), deleted: await window.api.deletePlan(plans().value) }
   })
   assert.equal(original.deleted, false, 'SQLite 拒绝删除最后一个方案')
@@ -677,14 +785,16 @@ async function checkPlans(page, expected) {
   const { sourceKeys, cloneKeys, name } = await runInPlanner(page, async ({
     waitFor, find, plans, click, cards, manage, select
   }, source) => {
-    find('dialog [aria-label="关闭"]').click()
-    await waitFor(() => !find('dialog'), '关闭方案管理')
+    click('manage-plans')
+    await waitFor(() => !find('.plan-menu:popover-open'), '关闭方案管理')
     await manage('create-plan', '周末优先')
     await waitFor(() => plans().selectedOptions[0]?.textContent.includes('周末优先') &&
       !find('[data-plan-course]'), '切至新建的空方案')
     await manage('delete-plan')
     await waitFor(() => plans().value === source && plans().length === 1, '删除后恢复方案 A')
     const database = '11610503-02'
+    click('manage-plans')
+    await waitFor(() => find('.plan-menu:popover-open'), '克隆菜单')
     click('clone-plan')
     await waitFor(() => plans().value !== source && plans().length === 2 && cards(database).length === 2,
       '切至克隆方案')
@@ -709,12 +819,19 @@ async function checkPlans(page, expected) {
 }
 
 async function checkWeeks(page) {
-  const options = await runInPlanner(page, async ({ week, select, waitFor, hours }) => {
+  const options = await runInPlanner(page, async ({ week, click, select, waitFor, hours, action }) => {
+    if (week()) throw new Error('学期模式不应显示周选择器')
+    click('week-mode')
+    await waitFor(() => week()?.value === '1' && action('prev-week').disabled, '首次打开第 1 周')
     select(week(), 5)
     await waitFor(() => hours() === 22, '第 5 周副本学时')
+    click('semester-mode')
+    await waitFor(() => !week() && hours() !== 22, '学期课表隐藏周选择器')
+    click('week-mode')
+    await waitFor(() => week()?.value === '5' && hours() === 22, '恢复第 5 周')
     return Array.from(week().options, option => option.value)
   })
-  assert.deepEqual(options, ['', ...Array.from({ length: 24 }, (_, i) => String(i + 1))])
+  assert.deepEqual(options, Array.from({ length: 24 }, (_, i) => String(i + 1)))
   // In the overview this course had two ghosts. Week 5 has only the conflicting one.
   await dragCourse(page, '11610503-02', [true])
   for (const weekNumber of [5, 6]) {
@@ -761,7 +878,8 @@ async function checkWeeks(page) {
     await waitFor(() => find('[data-report="HARD_TIME_CONFLICT"]')?.innerText.includes('第15周') &&
       all('[data-report="CROSS_CAMPUS_WARNING"]').length === 1, '单周硬冲突与跨区预警')
     select(week(), 24)
-    await waitFor(() => hours() === 0 && !find('.slot-block') && find('.plan-shelf [data-plan-course="00130293-666"]') &&
+    await waitFor(() => hours() === 0 && find('[data-action="next-week"]').disabled &&
+      !find('.slot-block') && find('.plan-shelf [data-plan-course="00130293-666"]') &&
       all('[data-report]').length === 1 && find('[data-report="DUPLICATE_COURSE_CODE"]') &&
       find('[data-health="待核对"]'),
     '第 24 周无排课，保留同号与无固定课程')
@@ -841,6 +959,8 @@ async function checkFiles(win, expected) {
   }, command)
   try {
     await runInPlanner(page, async ({ waitFor, action, click }) => {
+      click('manage-plans')
+      await waitFor(() => action('files')?.offsetWidth, '导入导出入口')
       click('files')
       await waitFor(() => action('export-png') && action('export-json') && action('import-json'), '导入导出面板')
     })
@@ -854,7 +974,9 @@ async function checkFiles(win, expected) {
     const { width, height } = nativeImage.createFromBuffer(bytes).getSize()
     assert.ok(width >= 2800 && height >= 2000, '导出高清完整课表')
     writeFileSync(new URL('../out/smoke-poster.png', import.meta.url), bytes)
-    await runInPlanner(page, async ({ waitFor, select, week, hours }) => {
+    await runInPlanner(page, async ({ waitFor, click, select, week, hours }) => {
+      click('week-mode')
+      await waitFor(() => week(), '切换周课表导出')
       select(week(), 5)
       await waitFor(() => hours() === 24, '第 5 周导出')
     })
@@ -880,13 +1002,13 @@ async function checkFiles(win, expected) {
     backup.items.push({ kch: '00000000', kxh: '01', color_seed: null })
     writeFileSync(json, JSON.stringify(backup))
     assert.notEqual(await execute('import-json'), imported)
-    await runInPlanner(page, async ({ waitFor, find, plans, hours, manage, select, week }, imported) => {
+    await runInPlanner(page, async ({ waitFor, find, plans, hours, manage, select, click }, imported) => {
       await waitFor(() => hours() === 24 &&
         find('.plan-shelf [data-plan-course="00000000-01"]')?.innerText.includes('停开'), '导入停开教学班')
       await manage('delete-plan')
       select(plans(), imported)
       await waitFor(() => plans().value === imported && !plans().disabled, '回到完整备份')
-      select(week(), '')
+      click('semester-mode')
       await waitFor(() => hours() === 32, '恢复总览')
     }, imported)
     console.log('Canvas PNG and JSON file round-trip via real IPC and isolated native pickers passed',
@@ -924,8 +1046,7 @@ async function checkSectionPicker(page, offline) {
     action('study').click()
     await waitFor(() => action('study').getAttribute('aria-pressed') === 'true' &&
       find('input[aria-label="选择培养方案 JSON"]'), '打开培养方案')
-    // The earlier plan fixture is deliberately for a different academic year. Use the
-    // real local-file importer with a synthetic plan matching the cached timetable.
+    // Replace the fetched plan with a smaller one via the actual local-file importer.
     const snapshot = {
       name: '2025级示例专业', reportedCourseCount: 4, reportedCredits: 13, guidance: null,
       groups: [{
@@ -969,6 +1090,7 @@ async function checkSectionPicker(page, offline) {
     await inspect('11210010', '11210010-03', 'blocked')
   })
   await captureWorkbench(page, 'smoke-sections')
+  await captureMinimum(page, 'smoke-sections-min', '.pin-bar, .picker-grid, .picker-tools, .picker-heading')
   assert.deepEqual(await readAllPlans(page), saved, '临时固定期间不写入课表方案')
   await runInPage(page, async waitFor => {
     const find = selector => document.querySelector(selector)
@@ -1008,6 +1130,8 @@ async function checkSchedule(page, offline, original) {
   const saved = await readAllPlans(page)
   await runInPlanner(page, async ({ waitFor, find, action, click, week, select }) => {
     // A saved draft must switch back to the full semester even when the planner was on a single week.
+    click('week-mode')
+    await waitFor(() => week(), '生成前进入周模式')
     select(week(), 24)
     await waitFor(() => week().value === '24' && !find('.slot-block'), '生成前切换到第 24 周')
     click('study')
@@ -1051,11 +1175,23 @@ async function checkSchedule(page, offline, original) {
   })
   assert.match(language, /^11610123-(01|04)$/)
   await captureWorkbench(page, 'smoke-schedule')
+  await runInPlanner(page, async ({ waitFor, find, select }) => {
+    const audit = find('dialog .review-audit').innerText
+    find('dialog [data-action="week-mode"]').click()
+    await waitFor(() => find('dialog select[aria-label="教学周"]'), '生成预览切到周课表')
+    select(find('dialog select[aria-label="教学周"]'), 24)
+    await waitFor(() => !find('dialog .slot-block') && find('dialog .review-audit').innerText === audit &&
+      find('dialog [data-review-section="11610503-02"]'), '空白周仍核对整学期')
+    select(find('dialog select[aria-label="教学周"]'), 5)
+    await waitFor(() => find('dialog .slot-block') && find('dialog .review-audit').innerText === audit,
+      '切周仅刷新预览网格')
+  })
+  await captureMinimum(page, 'smoke-schedule-min', '.review-toolbar, .review-body, .schedule-review footer')
   assert.deepEqual(await readAllPlans(page), saved, '预览阶段不写入课表')
   const created = await runInPlanner(page, async ({ waitFor, find, click, action, plans, week, cards }, original, language) => {
     click('save-schedule')
     await waitFor(() => !find('dialog') && action('planner').getAttribute('aria-pressed') === 'true' &&
-      plans().value !== original && !plans().disabled && week().value === '' &&
+      plans().value !== original && !plans().disabled && !week() &&
       cards('11610503-02').length && cards(language).length && !cards('11210010-03').length,
     '保存后自动切至新方案的全学期课表')
     return plans().value
@@ -1117,7 +1253,7 @@ async function checkWorkbench(win, offline) {
   assert.equal(duplicate.length, 1)
   assert.match(duplicate[0], /11610405/)
   assert.equal(cross.length, 3)
-  for (const trip of [/HIGH.*北区.*西区/, /LUNCH.*西区.*北区/, /EVENING.*北区.*东区/]) {
+  for (const trip of [/紧邻课间跨区.*北区.*西区/, /午间跨区.*西区.*北区/, /傍晚跨区.*北区.*东区/]) {
     assert.ok(cross.some(text => trip.test(text)), '跨校区方向与时段 ' + cross)
   }
   console.log('Alternatives, risk groups and linked highlights passed', { hard, duplicate, cross })
@@ -1130,13 +1266,15 @@ async function checkWorkbench(win, offline) {
   console.log('7x10 grid, split rooms, odd/even lanes, red conflict borders and 1024x680 layout passed')
 
   win.setSize(1360, 860)
+  await runInPage(page, async waitFor => waitFor(() => innerWidth > 1024, '恢复默认宽度'))
+  const savedBrand = await checkAppearance(page)
   const expected = [...result.selected, '11610503-02', '11610405-01', '00130293-666', ...extra].sort()
   await checkPlans(page, expected)
   await checkWeeks(page)
   await checkChecklist(page, expected)
   await dragCourse(page, '11610123-01', null)
-  await runInPlanner(page, async ({ waitFor, select, week, cards, find, hours }) => {
-    select(week(), '')
+  await runInPlanner(page, async ({ waitFor, click, cards, find, hours }) => {
+    click('semester-mode')
     await waitFor(() => cards('11610123-01').length === 1 && hours() === 34, '总览显示跨周拖入的课程')
     find('[data-course="11610123-01"] [data-action="toggle"]').click()
     await waitFor(() => hours() === 32 && !cards('11610123-01').length, '恢复原先的备选方案')
@@ -1161,10 +1299,13 @@ async function checkWorkbench(win, offline) {
       document.querySelector('[data-plan-course="11610123-04"]'), '注销时清除培养方案与课程列表，保留课表')
   })
   assert.deepEqual(await offline.store.cookies.get({}), [])
+  console.log('Logout cleared personal data and kept the local plan, reloading renderer')
   const before = offline.requests()
   const loaded = once(page, 'did-finish-load')
   page.reload()
   await loaded
+  page.setBackgroundThrottling(false)
+  console.log('Renderer reloaded, checking persisted plan and appearance')
   const { readyMs, keys, active } = await runInPlanner(page, async ({ waitFor, plans }) => {
     await waitFor(() => document.querySelector('.plan-shelf [data-plan-course="00130293-666"]') &&
       !document.querySelector('[data-course]'), '重载后恢复本地方案，课程列表仍为空')
@@ -1172,6 +1313,8 @@ async function checkWorkbench(win, offline) {
     return { readyMs: Math.round(performance.now()), keys: [...keys].sort(), active: plans().value }
   })
   assert.equal(active, imported, '重载后仍选中导入的方案')
+  assert.equal(await page.executeJavaScript("getComputedStyle(document.documentElement).getPropertyValue('--brand')"),
+    savedBrand, '重载后恢复自定义主题')
   assert.deepEqual(keys, expected, '重载后准确恢复所有教学班')
   assert.equal(offline.requests(), before, '离线重载不应自动访问教务')
   await captureWorkbench(page, 'smoke-signed-out')
@@ -1256,8 +1399,7 @@ async function checkWindow() {
         assert.deepEqual(result.items, [])
         assert.equal(win.getTitle(), 'TGU-Courses-Selection')
         assert.equal(result.heading, 'TGU-Courses-Selection')
-        assert.equal(result.byline, 'GitHub')
-        assert.equal(result.repository, pkg.githubUrl)
+        assert.equal(result.appearance, true)
         assert.equal(result.empty, true)
         await captureWorkbench(page, 'smoke-start')
         console.log('Electron', process.versions.electron, 'Node', process.versions.node, result)

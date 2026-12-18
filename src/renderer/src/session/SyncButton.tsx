@@ -8,6 +8,7 @@ interface SyncButtonProps {
   disabled?: boolean
   currentTerm: string | null
   cachedTerm?: string
+  syncTitle?: string
   options: SemesterOption[] | null
   hasPlan: boolean
   onChoose: (term: string, plan?: TrainingPlan) => void
@@ -62,7 +63,7 @@ function elapsedTime(ms: number) {
 }
 
 export function SyncButton({
-  disabled, currentTerm, cachedTerm, hasPlan, options, onChoose, onDismiss, onSynced, onExpired, onConnect
+  disabled, currentTerm, cachedTerm, syncTitle, hasPlan, options, onChoose, onDismiss, onSynced, onExpired, onConnect
 }: SyncButtonProps) {
   const [readingPlan, setReadingPlan] = useState(false)
   const [progress, setProgress] = useState<SyncProgress | null>(null)
@@ -131,7 +132,7 @@ export function SyncButton({
   const done = progress?.phase === 'done'
   return (
     <>
-      {currentTerm && <button className={primary} data-action="sync" onClick={() => sync(currentTerm, 'refresh')}
+      {currentTerm && <button className={primary} data-action="sync" title={syncTitle} onClick={() => sync(currentTerm, 'refresh')}
         disabled={disabled || !!progress || readingPlan}>
         <RefreshCw size={15} />同步课程
       </button>}

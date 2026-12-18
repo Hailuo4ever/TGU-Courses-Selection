@@ -122,6 +122,7 @@ describe('方案概览与诊断', () => {
     expect(summary.selected).toEqual([language, online])
     const html = renderToStaticMarkup(
       <PlanOverview plan={plan} plans={[plan]} semester={null} managePlan={vi.fn()} onWeek={vi.fn()}
+        collapsed={false} toggleSearch={vi.fn()} study={null}
         summary={summary} changePlan={vi.fn()} pending={null}
         bells={[]} saveFailed={false} dragging={null} diagnosing={false} highlight={null}
         onDiagnostics={vi.fn()} onAlternatives={vi.fn()} />
@@ -158,7 +159,7 @@ describe('全学期抢课速查', () => {
     expect(rows[1]).toEqual(['线上 课 程', '11610123', '001', '3', '教师待定', '无固定排课'])
     expect(rows[2].slice(1, 3)).toEqual(['00130292', '1'])
     expect(rows[3][5].match(/4-14周/g)).toHaveLength(1)
-    expect(rows[3][5]).toContain('周三 第5–6节 · 15-20周单周')
+    expect(rows[3][5]).toContain('周三 第5–6节 · 15-20单周')
   })
 
   it('空白周仍提示整学期硬冲突与重复，列出有效班次，缺失项仅提示数量', () => {

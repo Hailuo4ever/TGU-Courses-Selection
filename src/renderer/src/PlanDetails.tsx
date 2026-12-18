@@ -3,9 +3,11 @@ import {
   ArrowLeft, ArrowRightLeft, ClockAlert, Copy, ListChecks, Minus, Search, ShieldCheck
 } from 'lucide-react'
 import type { ActiveWeek, BellPeriod, ConflictReport, CrossCampusWarning } from '../../shared/types'
+import type { StudyContext } from '../../shared/scheduleReview'
+import { courseTone, courseToneLabels } from './theme'
 import { Dialog, primary, secondary } from './session/Dialog'
 import {
-  campuses, formatReportWeeks, locationOf, sectionId, slotClock, slotTime, weekdays, when,
+  campuses, formatReportWeeks, locationOf, slotWeeks, sectionId, slotClock, slotTime, weekdays, when,
   type PlanSummary
 } from './workspace'
 
@@ -37,7 +39,7 @@ function reportNote(report: ConflictReport, bells: BellPeriod[] = []) {
   if (report.type === 'HARD_TIME_CONFLICT') return `${weekLabel} · ${when(skxq, startPeriod, endPeriod)}`
   const route = report.campuses.map(code => campuses[code] || code).join(' → ')
   const time = `${weekdays[skxq - 1]} 第${startPeriod}节 → 第${endPeriod}节`
-  return `${report.risk} · ${breaks[report.risk]} · ${route}\n${weekLabel} · ${time}${breakDuration(report, bells)}`
+  return `${breaks[report.risk]} · ${route}\n${weekLabel} · ${time}${breakDuration(report, bells)}`
 }
 
 export function reportDescription(report: ConflictReport) {
@@ -130,6 +132,7 @@ export function Diagnostics({ reports, bells = [], activeWeek, missing = 0, onHi
 }
 
 interface PlanDetailsProps {
+  study?: StudyContext | null
   entry: PlanSummary['entries'][number]
   bells: BellPeriod[]
   reports: ConflictReport[]
@@ -140,7 +143,7 @@ interface PlanDetailsProps {
 }
 
 export function PlanDetails({
-  entry: { item, course }, bells, reports, pending, onClose, onAlternatives, onRemove
+  study, entry: { item, course }, bells, reports, pending, onClose, onAlternatives, onRemove
 }: PlanDetailsProps) {
   const id = sectionId(item)
   const related = reports.filter(report => report.courses.some(c => sectionId(c) === id))
@@ -150,15 +153,9 @@ export function PlanDetails({
         <dl>
           <div><dt>课程号</dt><dd><code>{item.kch}</code></dd></div>
           <div><dt>课序号</dt><dd><code>{item.kxh}</code></dd></div>
-          <div><dt>学期</dt><dd>{item.zxjxjhh}</dd></div>
           {course && <>
-            <div><dt>学分</dt><dd>{course.xf}</dd></div>
-            <div><dt>开课院系</dt><dd>{course.kkxsm || course.kkxsh || '未指定'}</dd></div>
-            <div><dt>课程类别</dt><dd>{course.kclbmc || course.kclbdm || '未指定'}</dd></div>
             <div><dt>授课教师</dt><dd>{course.teachers_norm || '待定'}</dd></div>
-            <div><dt>考核方式</dt><dd>{course.kslxmc || course.kslxdm || '待定'}</dd></div>
-            <div><dt>已选人数</dt><dd>{course.xss ?? '未知'}</dd></div>
-            <div><dt>上课班级</dt><dd>{course.bjh || '未指定'}</dd></div>
+            <div><dt>课程性质</dt><dd>{courseToneLabels[courseTone(course, study)]} · {course.xf} 学分</dd></div>
           </>}
         </dl>
         {course ? (
@@ -168,7 +165,7 @@ export function PlanDetails({
               <ol>
                 {course.slots.map((slot, i) => (
                   <li key={i}>
-                    <b>{slot.zcsm}</b>
+                    <b>{slotWeeks(slot)}</b>
                     <div>
                       {slotTime(slot)} {slotClock(slot, bells)}
                       <p>{locationOf(slot)} · {slot.jsm || course.teachers_norm || '教师待定'}</p>
@@ -177,6 +174,17 @@ export function PlanDetails({
                 ))}
               </ol>
             ) : <p>无固定排课时间</p>}
+            <details>
+              <summary>更多教务信息</summary>
+              <dl>
+                <div><dt>学期</dt><dd>{item.zxjxjhh}</dd></div>
+                <div><dt>开课院系</dt><dd>{course.kkxsm || course.kkxsh || '未指定'}</dd></div>
+                <div><dt>课程类别</dt><dd>{course.kclbmc || course.kclbdm || '未指定'}</dd></div>
+                <div><dt>考核方式</dt><dd>{course.kslxmc || course.kslxdm || '待定'}</dd></div>
+                <div><dt>已选人数</dt><dd>{course.xss ?? '未知'}</dd></div>
+                <div><dt>上课班级</dt><dd>{course.bjh || '未指定'}</dd></div>
+              </dl>
+            </details>
             {related.length > 0 && <h3>相关冲突与预警</h3>}
             {groups.map(({ type, label, Icon }) => related.filter(r => r.type === type).map((report, i) => (
               <div className="report-card" data-issue={type} key={type + i}>

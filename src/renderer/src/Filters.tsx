@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import { Check, ChevronDown, ChevronUp, RotateCcw, Search, SlidersHorizontal, UserRound } from 'lucide-react'
+import { Check, ChevronDown, RotateCcw, Search, SlidersHorizontal } from 'lucide-react'
 import type { BellPeriod, CourseFilters, DictionaryEntry } from '../../shared/types'
 import { campuses, weekdays } from './workspace'
 
@@ -82,19 +82,18 @@ interface FiltersProps {
 }
 
 export function Filters({ filters, dictionaries, bells, setFilters }: FiltersProps) {
-  const [collapsed, setCollapsed] = useState(false)
-  const activeCount = Object.values(filters).filter(v => typeof v === 'string' ? v.trim() : v).length
+  const [expanded, setExpanded] = useState(!!filters.kch)
+  const activeCount = Object.entries(filters).filter(([key, value]) =>
+    key !== 'keyword' && key !== 'noHardConflict' && (typeof value === 'string' ? value.trim() : value)).length
   function update(changes: CourseFilters) {
     setFilters({ ...filters, ...changes })
   }
 
   function search(name: 'kcm' | 'kch' | 'kxh' | 'teacher', label: string, hint: string) {
-    const Icon = name === 'kcm' ? Search : name === 'teacher' ? UserRound : null
     return (
       <label className="field">
         {label}
         <span className="control">
-          {Icon && <Icon className="prefix" size={15} />}
           <input type="search" name={name} placeholder={hint} value={filters[name] ?? ''}
             onChange={event => update({ [name]: event.target.value })} />
         </span>
@@ -121,40 +120,39 @@ export function Filters({ filters, dictionaries, bells, setFilters }: FiltersPro
   }
 
   return (
-    <section className="panel filters" aria-label="课程检索">
-      <div className="filter-heading">
-        <h2><SlidersHorizontal size={18} />课程检索</h2>
-        {collapsed && activeCount > 0 && <span>已设 {activeCount} 项筛选</span>}
-        <button className="text-button ml-auto" data-action="reset" onClick={() => setFilters({})}>
-          <RotateCcw size={14} />重置筛选
-        </button>
-        <button className="fold-button" aria-expanded={!collapsed} aria-controls="conditions"
-          onClick={() => setCollapsed(!collapsed)}>
-          {collapsed ? '展开' : '收起'}{collapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-        </button>
+    <section className="filters" aria-label="课程检索">
+      <div className="control quick-search">
+        <Search className="prefix" size={16} />
+        <input type="search" name="keyword" aria-label="搜索课程名、课程号或教师"
+          placeholder="搜索课程名、课程号或教师" value={filters.keyword ?? ''}
+          onChange={event => update({ keyword: event.target.value })} />
       </div>
-      <div id="conditions" hidden={collapsed}>
-        <div className="condition-row">
-          {search('kcm', '课程名', '搜索课程名称')}
-          {search('kch', '课程号', '输入课程号')}
-          {search('kxh', '课序号', '如 01')}
-          <DepartmentSelect options={dictionaries.filter(d => d.type === 'kkxsh')}
-            value={filters.kkxsh ?? ''} onChange={kkxsh => update({ kkxsh })} />
-          {select('kclb', '课程类别', dictionaries.filter(d => d.type === 'kclb'))}
-        </div>
-        <div className="condition-row enhanced">
-          {search('teacher', '教师姓名', '搜索教师')}
-          {select('campus', '校区', Object.entries(campuses).map(([code, label]) => ({ code, label })))}
-          {select('weekday', '星期', weekdays.map((label, i) => ({ code: i + 1, label })))}
-          {select('period', '节次', bells.map(b => ({
-            code: b.period, label: '第 ' + b.period + ' 节', hint: b.start_time + '–' + b.end_time
-          })))}
-          <label className="conflict-switch">
-            <input type="checkbox" role="switch" name="noHardConflict" checked={!!filters.noHardConflict}
-              onChange={e => update({ noHardConflict: e.target.checked })} />
-            仅看与当前课表无时间冲突
-          </label>
-        </div>
+      <div className="filter-heading">
+        <button className="fold-button" data-action="filters" aria-expanded={expanded} aria-controls="conditions"
+          onClick={() => setExpanded(!expanded)}>
+          <SlidersHorizontal size={14} />更多筛选{activeCount > 0 && <b>{activeCount}</b>}
+        </button>
+        <label className="conflict-switch">
+          <input type="checkbox" role="switch" name="noHardConflict" checked={!!filters.noHardConflict}
+            onChange={e => update({ noHardConflict: e.target.checked })} />
+          仅看无冲突
+        </label>
+        <button className="text-button ml-auto" data-action="reset" title="重置全部筛选条件"
+          onClick={() => setFilters({})}><RotateCcw size={13} />重置</button>
+      </div>
+      <div id="conditions" hidden={!expanded}>
+        {search('kcm', '课程名', '输入名称')}
+        {search('kch', '课程号', '输入课号')}
+        {search('kxh', '课序号', '如 01')}
+        <DepartmentSelect options={dictionaries.filter(d => d.type === 'kkxsh')}
+          value={filters.kkxsh ?? ''} onChange={kkxsh => update({ kkxsh })} />
+        {select('kclb', '课程类别', dictionaries.filter(d => d.type === 'kclb'))}
+        {search('teacher', '教师姓名', '搜索教师')}
+        {select('campus', '校区', Object.entries(campuses).map(([code, label]) => ({ code, label })))}
+        {select('weekday', '星期', weekdays.map((label, i) => ({ code: i + 1, label })))}
+        {select('period', '节次', bells.map(b => ({
+          code: b.period, label: '第 ' + b.period + ' 节', hint: b.start_time + '–' + b.end_time
+        })))}
       </div>
     </section>
   )

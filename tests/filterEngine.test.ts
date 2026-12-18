@@ -66,6 +66,14 @@ describe('本地筛选', () => {
   }
   const online = { ...a, kxh: '666', slots: [], campuses: [], has_schedule: false }
 
+  it('统一搜索可按课名、课号或教师匹配，并与高级筛选叠加', () => {
+    expect(filterCourses([a, other], { keyword: '语言' })).toEqual([a, other])
+    expect(filterCourses([a, other], { keyword: ' abc ' })).toEqual([other])
+    expect(filterCourses([a, other], { keyword: 'def' })).toEqual([other])
+    expect(filterCourses([a, other], { keyword: '11610123' })).toEqual([a])
+    expect(filterCourses([a, other], { keyword: '语言', kxh: '02' })).toEqual([other])
+  })
+
   it('教师模糊匹配展示或原始字段，双向忽略主讲标记', () => {
     expect(filterCourses([a, other], { teacher: 'ABC' })).toEqual([other])
     expect(filterCourses([a, other], { teacher: ' B*C ' })).toEqual([other])

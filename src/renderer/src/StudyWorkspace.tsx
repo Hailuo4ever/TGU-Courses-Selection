@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, BookMarked, BookOpen, CalendarClock, CircleCheck, FileUp, GraduationCap, Info, LibraryBig, RefreshCw, Search, X } from 'lucide-react'
+import { ArrowLeft, CalendarClock, ChevronDown, CircleCheck, FileUp, GraduationCap, Info, Search, X } from 'lucide-react'
 import { calendarTerm, cohortFromName, gradeLabel, parseAcademicTerm } from '../../shared/academicTerm'
 import { studyContext } from '../../shared/scheduleReview'
 import type { SectionCatalog } from '../../shared/sectionCatalog'
@@ -8,9 +8,9 @@ import { groupRequirements, initialStudyTerm, studyOutline, studyTerms, type Stu
 import { parseTrainingSnapshot } from '../../shared/trainingSnapshot'
 import type { BellPeriod, CourseSection, Semester, TrainingPlan } from '../../shared/types'
 import { SectionPicker } from './SectionPicker'
+import { GroupCredits } from './ScheduleReview'
 import type { SaveSchedule } from './plans'
 import { primary, secondary } from './session/Dialog'
-import campus from './campus.svg?no-inline'
 
 interface StudyProps {
   plan: TrainingPlan | null
@@ -37,39 +37,47 @@ export function StudyWorkspace({ plan, semester, useCurrentTerm, courses, bells,
     }
   }
 
+  const source = useRef<HTMLDetailsElement>(null)
   const actions = <div className="study-actions">
     <button className={plan ? secondary : primary} data-action="training-source"
-      onClick={() => { setError(''); onFetch() }}>
-      {plan ? <RefreshCw size={15} /> : <GraduationCap size={17} />}从教务获取
+      onClick={() => { if (source.current) source.current.open = false; setError(''); onFetch() }}>
+      <GraduationCap size={16} />从教务获取
     </button>
-    <button className={secondary} data-action="study-file" onClick={() => input.current?.click()}>
-      <FileUp size={15} />打开本地方案
+    <button className={secondary} data-action="study-file"
+      onClick={() => { if (source.current) source.current.open = false; input.current?.click() }}>
+      <FileUp size={16} />打开本地方案
     </button>
-    <input type="file" accept=".json,application/json" ref={input} hidden aria-label="选择培养方案 JSON"
-      onChange={event => {
-        const file = event.target.files?.[0]
-        event.target.value = ''
-        if (file) void openFile(file)
-      }} />
   </div>
 
   return (
     <main className="study-workspace" aria-label="培养方案">
+      <input type="file" accept=".json,application/json" ref={input} hidden aria-label="选择培养方案 JSON"
+        onChange={event => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) void openFile(file)
+        }} />
       {error && <div role="alert" className="plan-notice">{error}
         <button className="icon-button" aria-label="关闭文件提示" onClick={() => setError('')}><X size={16} /></button>
       </div>}
       {plan
         ? <StudyPlanView plan={plan} semester={semester} useCurrentTerm={useCurrentTerm}
-            actions={actions} courses={courses} bells={bells} onSave={onSave} />
-        : <section className="study-intro panel">
-            <div>
-              <span><BookOpen size={17} />个人培养方案</span>
-              <h2>这个学期要修哪些课？</h2>
-              <p>查看每学期的课程和学分要求，固定想修的课，筛选可选时间。</p>
+            actions={<details className="study-source" ref={source}
+              onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false }}
+              onKeyDown={e => {
+                if (e.key === 'Escape') {
+                  e.currentTarget.open = false
+                  e.currentTarget.querySelector('summary')?.focus()
+                }
+              }}>
+              <summary>更换方案<ChevronDown size={14} /></summary>
               {actions}
-              <small>可打开已抓取的培养方案 JSON。数据仅在本次使用期间保留。</small>
-            </div>
-            <img src={campus} alt="" />
+            </details>} courses={courses} bells={bells} onSave={onSave} />
+        : <section className="study-intro panel">
+            <h2>个人培养方案</h2>
+            <p>查看各学期的课程和学分要求，选择班次并生成课表。</p>
+            {actions}
+            <small>培养方案仅在本次使用期间保留，支持打开本地 JSON 文件。</small>
           </section>}
     </main>
   )
@@ -101,7 +109,6 @@ export function StudyPlanView({ plan, semester, useCurrentTerm, actions, courses
   const [held, setHeld] = useState<{ version: string, pins: Pins } | null>(null)
   const pins = catalog.status === 'ready' && held?.version === version ? held.pins : emptyPins
   const cohort = /^\d{4}$/.test(year) ? Number(year) : null
-  const grade = gradeLabel(term, cohort)
   const current = calendarTerm(new Date())
   const selected = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
@@ -123,24 +130,27 @@ export function StudyPlanView({ plan, semester, useCurrentTerm, actions, courses
             : <><ArrowLeft size={16} />返回学期清单</>}
         </button>
       </div>
-      <nav className="term-strip panel" aria-label="目标学期">
+      <nav className="term-strip" aria-label="目标学期">
         {(unassigned ? [...terms, ''] : terms).map(item => {
           const label = gradeLabel(item, cohort)
+          const active = item === term
           return (
-            <button key={item} ref={item === term ? selected : null} data-term={item}
-              title={item || '课组树未指定学期'} aria-pressed={item === term}
+            <button key={item} ref={active ? selected : null} data-term={item}
+              className={active ? 'study-title' : undefined}
+              title={item || '课组树未指定学期'} aria-pressed={active}
               onClick={() => {
-                if (item !== term && picking !== null) setPicking('')
+                if (!active && picking !== null) setPicking('')
                 setTerm(item)
               }}>
-              <strong>{label?.replace('学期', '') ?? (item ? shortTerm(item) : '未指定学期')}</strong>
-              <span>{item ? (label ? shortTerm(item) : '年级待确认') : '单独查看'}</span>
+              {label ?? (item ? shortTerm(item) : '未指定学期')}
+              {active && label && <span>{shortTerm(item)}</span>}
+              {item === current && <small title="按本机日期估算">本学期</small>}
             </button>
           )
         })}
       </nav>
       <div className={picking === null ? 'study-panels' : 'hidden'}>
-        <TermCourses key={term} plan={plan} outline={outline} term={term} grade={grade} current={term === current}
+        <TermCourses key={term} plan={plan} outline={outline} term={term}
           catalog={catalog} pins={pins} open={setPicking} />
       </div>
       {picking !== null && <SectionPicker key={term} study={study} initial={picking} bells={bells}
@@ -152,8 +162,8 @@ export function StudyPlanView({ plan, semester, useCurrentTerm, actions, courses
 type Outline = ReturnType<typeof studyOutline>
 type Filter = '全部' | StudyCourse['kind']
 
-function TermCourses({ plan, outline, term, grade, current, catalog, pins, open }: {
-  plan: TrainingPlan, outline: Outline, term: string, grade: string | null, current: boolean
+function TermCourses({ plan, outline, term, catalog, pins, open }: {
+  plan: TrainingPlan, outline: Outline, term: string
   catalog: SectionCatalog, pins: Pins, open: (code: string) => void
 }) {
   const [filter, setFilter] = useState<Filter>('全部')
@@ -170,23 +180,20 @@ function TermCourses({ plan, outline, term, grade, current, catalog, pins, open 
   return (
     <>
       <section className="panel study-courses">
-        <div className="study-title">
-          <BookMarked size={20} />
-          <h3>{grade || (term ? term : '未指定学期')}</h3>
-          {grade && <span>{term}</span>}
-          {current && <small title="按本机日期估算，9 月至次年 1 月为秋季，2 至 8 月为春季">本学期</small>}
+        <div className="study-toolbar">
           <label className="study-search">
             <Search size={15} /><input aria-label="搜索培养方案课程" type="search" placeholder="课程名、课程号、课组"
               value={search} onChange={event => setSearch(event.target.value)} />
           </label>
-        </div>
-        <div className="study-filters">
-          {(Object.keys(counts) as Filter[]).map(kind =>
-            <button key={kind} data-kind={kind} aria-pressed={filter === kind} onClick={() => setFilter(kind)}>
-              {kind} <b>{counts[kind]}</b>
-            </button>)}
-          <label><input type="checkbox" checked={hidePassed}
-            onChange={event => setHidePassed(event.target.checked)} />隐藏已通过</label>
+          <div className="study-filters">
+            {(Object.keys(counts) as Filter[]).map(kind => (kind === '全部' || counts[kind] > 0) && (
+              <button key={kind} data-kind={kind} aria-pressed={filter === kind} onClick={() => setFilter(kind)}>
+                {kind} <b>{counts[kind]}</b>
+              </button>
+            ))}
+            <label><input type="checkbox" checked={hidePassed}
+              onChange={event => setHidePassed(event.target.checked)} />隐藏已通过</label>
+          </div>
         </div>
         <div className="study-table" ref={list}>
           <table aria-label="学期课程清单">
@@ -201,7 +208,7 @@ function TermCourses({ plan, outline, term, grade, current, catalog, pins, open 
                         ? catalog.groups.get(row.kch)!.length + ' 个班次' : '未匹配'}
                     </button>}
                   </code></th>
-                  <td><span className="course-kind" data-type={row.kind}>{row.kind === '待确认' ? row.kind : row.attribute}</span>
+                  <td><span className="course-kind" data-type={row.kind} data-attribute={row.attribute}>{row.kind === '待确认' ? row.kind : row.attribute}</span>
                     {row.conflict && <small>记录不一致</small>}</td>
                   <td>{row.groups.join('、') || '未标注'}</td>
                   <td><b>{row.xf}</b></td>
@@ -218,9 +225,8 @@ function TermCourses({ plan, outline, term, grade, current, catalog, pins, open 
         </div>
         <div className="study-foot">
           <span>显示 {rows.length} / {outline.courses.length} 门</span>
-          <span>{!term ? '课组树未标注学期，这些课程不自动计入本学期。'
-            : outline.unknownCount ? '性质缺失或记录不一致的课程，暂不计入必修和选修学分。'
-            : '课程性质取自培养方案和该学期的指导性教学计划。'}</span>
+          {!term ? <span>未指定学期的课程单独列出，不自动计入本学期。</span>
+            : outline.unknownCount > 0 && <span>性质待确认的课程暂不计入必修或选修学分。</span>}
         </div>
       </section>
       <CreditPanel plan={plan} outline={outline} assigned={!!term} />
@@ -234,32 +240,24 @@ function CreditPanel({ plan, outline, assigned }: { plan: TrainingPlan, outline:
   return (
     <aside className="study-credits">
       {assigned && <section className="panel credit-term">
-        <h3><BookOpen size={18} />学期学分</h3>
-        {unclassified ? <p>教务尚未明确列出本学期的必修、选修课程，学分待确认。</p> : <div className="credit-totals">
-          <div>必修 · {outline.requiredCount} 门<strong>{outline.requiredCredits}<small> 学分</small></strong></div>
-          <div>选修候选 · {outline.electiveCount} 门<strong>{outline.electiveCredits}<small> 学分</small></strong></div>
-        </div>}
+        <h3>学期学分</h3>
         <dl>
           {!unclassified && <div><dt>待修必修课</dt><dd>{outline.remainingRequiredCount} 门 · {outline.remainingRequiredCredits} 学分</dd></div>}
           <div><dt>学期最低要求</dt><dd>{outline.minimumCredits == null ? '教务未明确' : outline.minimumCredits + ' 学分'}</dd></div>
         </dl>
+        {unclassified ? <p>教务尚未明确必修、选修课程，学分待确认。</p> : (
+          <dl className="credit-totals">
+            {!!outline.requiredCount && <div><dt>必修 · {outline.requiredCount} 门</dt><dd>{outline.requiredCredits} 学分</dd></div>}
+            {!!outline.electiveCount && <div><dt>选修候选 · {outline.electiveCount} 门</dt><dd>{outline.electiveCredits} 学分</dd></div>}
+          </dl>
+        )}
         {!!outline.unknownRequiredStatus && <p>另有 {outline.unknownRequiredStatus} 门必修的修读状态待确认。</p>}
-        {!!outline.electiveCount && <p>选修学分为可选课程合计，最低要求请核对课组规定。</p>}
+        {!!outline.electiveCount && <p>选修候选按可选课程合计，最低要求见课组规定。</p>}
       </section>}
-      <section className="panel credit-groups">
-        <h3><LibraryBig size={18} />跨学期要求</h3>
+      <section className="panel">
+        <h3>跨学期要求</h3>
         <dl><div><dt>培养方案总要求</dt><dd>{plan.guidance?.requiredCredits == null ? '待确认' : plan.guidance.requiredCredits + ' 学分'}</dd></div></dl>
-        {requirements.map(group => (
-          <div className="credit-progress" key={group.id}>
-            <strong>{group.name}</strong>
-            {group.passedCredits != null && <progress aria-label={group.name + '通过学分'}
-              max={group.minimumCredits} value={group.passedCredits} />}
-            <div><span>已通过 {group.passedCredits ?? '未知'} / 最低 {group.minimumCredits}</span>
-              <b>{group.remaining == null ? '待确认' : group.remaining ? '还差 ' + group.remaining + ' 学分' : '学分已达标'}</b>
-            </div>
-          </div>
-        ))}
-        <p>{requirements.length ? '仅列出有最低学分要求的课组。差额按各课组累计计算。' : '教务未列出最低学分大于 0 的课组。'}</p>
+        <GroupCredits groups={requirements} />
       </section>
       {plan.reportedCourseCount != null && plan.reportedCourseCount !== plan.courses.length &&
         <p className="study-note"><Info size={15} />教务概览为 {plan.reportedCourseCount} 门，课组树实际有 {plan.courses.length} 条课程记录。</p>}

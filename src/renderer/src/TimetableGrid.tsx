@@ -1,9 +1,11 @@
 import { Fragment, useLayoutEffect, useRef } from 'react'
 import { ClockAlert, Moon, Sun, Sunrise } from 'lucide-react'
 import type { ActiveWeek, BellPeriod, ConflictReport, CourseKey } from '../../shared/types'
-import { compactSegments, courseTheme, matchesReport, type TimetableBlock } from './timetable'
+import type { StudyContext } from '../../shared/scheduleReview'
+import { courseTone, courseToneLabels } from './theme'
+import { blockTeachers, compactSegments, matchesReport, type TimetableBlock } from './timetable'
 import { reportDescription } from './PlanDetails'
-import { locationOf, weekdays, when } from './workspace'
+import { locationOf, slotWeeks, weekdays, when } from './workspace'
 
 const dayParts = {
   morning: { label: '上午', Icon: Sunrise },
@@ -12,6 +14,7 @@ const dayParts = {
 }
 
 interface GridProps {
+  study?: StudyContext | null
   activeWeek: ActiveWeek
   blocks: TimetableBlock[]
   lanesByDay: number[]
@@ -20,34 +23,36 @@ interface GridProps {
   inspect: (key: CourseKey) => void
 }
 
-function Block({ block, highlighted, inspect }: {
+function Block({ block, study, highlighted, inspect }: {
+  study: GridProps['study']
   block: TimetableBlock
   highlighted: boolean
   inspect: GridProps['inspect']
 }) {
   const { course, day, start, end, slots, lane, laneCount, ghost, conflicts } = block
   const code = course.kch + '-' + course.kxh
+  const tone = courseTone(course, study)
+  const teachers = blockTeachers(course, slots)
+  const rooms = [...new Set(compactSegments(slots).map(s => s.room))]
   const title = [
-    course.kcm + ' · ' + code, course.teachers_norm, when(day, start, end),
-    ...slots.map(s => s.zcsm + ' · ' + locationOf(s)), ...conflicts.map(reportDescription)
-  ].filter(Boolean).join('\n')
-  const opponents = [...new Set(conflicts.map(c => c.courses[1].kcm + ' ' + c.courses[1].kxh + ' 班'))]
-  const segments = compactSegments(slots)
+    course.kcm + ' · ' + code + ' · ' + courseToneLabels[tone], teachers, when(day, start, end),
+    ...slots.map(s => [slotWeeks(s), locationOf(s), s.jsm !== teachers && s.jsm].filter(Boolean).join(' · ')),
+    ...conflicts.map(reportDescription)
+  ].join('\n')
   const copy = (
     <>
       <strong>{conflicts.length > 0 && <ClockAlert size={13} aria-label="时间冲突" />}{course.kcm}</strong>
-      {ghost && opponents.length > 0
-        ? <span className="opponent">与{opponents.join('、')}冲突</span>
-        : segments.map(({ weeks, room }, i) => (
-          <span className="segment" key={i}>
-            <span>{weeks}</span> <span>{room}</span>
-          </span>
-        ))}
-      <small>{course.teachers_norm || '教师待定'} · {course.kxh}班</small>
+      <small>{teachers}</small>
+      <span className="segment">
+        {rooms[0]}{rooms.length > 1 && <>
+          <span className="extra-rooms"> / {rooms.slice(1).join(' / ')}</span>
+          <span className="room-count"> +{rooms.length - 1}</span>
+        </>}
+      </span>
     </>
   )
   return (
-    <div className="slot-block" title={title} data-theme={courseTheme(course)} data-lanes={laneCount}
+    <div className="slot-block" title={title} data-theme={tone} data-lanes={laneCount}
       data-plan-course={ghost ? undefined : code} data-ghost={ghost ? code : undefined}
       data-conflict={!!conflicts.length} data-highlighted={highlighted}
       style={{
@@ -63,7 +68,7 @@ function Block({ block, highlighted, inspect }: {
   )
 }
 
-export function TimetableGrid({ blocks, lanesByDay, bells, highlight, inspect, activeWeek }: GridProps) {
+export function TimetableGrid({ study, blocks, lanesByDay, bells, highlight, inspect, activeWeek }: GridProps) {
   const grid = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (!highlight) return
@@ -98,7 +103,7 @@ export function TimetableGrid({ blocks, lanesByDay, bells, highlight, inspect, a
           </Fragment>
         )
       })}
-      {blocks.map(block => <Block key={block.id} block={block}
+      {blocks.map(block => <Block key={block.id} block={block} study={study}
         highlighted={matchesReport(block, highlight)} inspect={inspect} />)}
     </div>
   )

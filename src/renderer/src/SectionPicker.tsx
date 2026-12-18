@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { CalendarClock, Check, Clock3, MapPin, Pin, PinOff, Search, X } from 'lucide-react'
+import { CalendarClock, Check, Pin, PinOff, Search, X } from 'lucide-react'
 import { detectConflicts } from '../../shared/conflictEngine'
 import type { StudyContext } from '../../shared/scheduleReview'
 import { pinId, sectionOptions, shortSections, type Pins, type SectionOption } from '../../shared/sectionOptions'
@@ -7,9 +7,8 @@ import type { StudyCourse } from '../../shared/studyPlan'
 import type { BellPeriod } from '../../shared/types'
 import type { SaveSchedule } from './plans'
 import { ScheduleReview } from './ScheduleReview'
-import { formatWeeks } from '../../shared/weekBitmask'
 import { primary, secondary } from './session/Dialog'
-import { conflictDetails, formatReportWeeks, locationOf, slotClock, slotTime, when } from './workspace'
+import { conflictDetails, formatReportWeeks, locationOf, slotWeeks, slotClock, slotTime, when } from './workspace'
 
 interface PickerProps {
   study: StudyContext
@@ -92,8 +91,8 @@ function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
 
   return <>
     <div className="panel pin-bar">
-      <strong><Pin size={16} />临时固定 {pins.size} 门</strong>
-      {!pins.size ? <span>固定想上的课或班次，生成课表时可自动补齐待修必修课。</span>
+      <strong><Pin size={15} />临时固定{pins.size > 0 && ' ' + pins.size + ' 门'}</strong>
+      {!pins.size ? <span>可固定课程或指定班次。</span>
         : <>
           <div className="pin-list">
             {[...pins].map(([code, id]) => {
@@ -122,10 +121,10 @@ function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
       } }} />}
     <div className="picker-grid">
       <section className="panel picker-index">
-        <nav aria-label="课程范围">
+        {!!extra.length && <nav aria-label="课程范围">
           <button aria-pressed={!extras} onClick={() => visit('', false)}>学期计划 · {rows.length}</button>
-          {!!extra.length && <button aria-pressed={extras} onClick={() => visit('', true)}>未指定学期 · {extra.length}</button>}
-        </nav>
+          <button aria-pressed={extras} onClick={() => visit('', true)}>未指定学期 · {extra.length}</button>
+        </nav>}
         <label className="study-search">
           <Search size={15} /><input type="search" aria-label="查找待选课程" placeholder="课程名、课程号、课组"
             value={query} onChange={e => setQuery(e.target.value)} />
@@ -180,8 +179,13 @@ function SectionList({ course, bells, lock, showAll, setShowAll, choose }: Secti
     <div className="picker-heading">
       <div>
         <h3>{kcm} <code>{kch}</code></h3>
-        <p>{xf} 学分<span>·</span><b>{typeof lock === 'string' ? '另有 ' + (available - 1) + ' 个可换班次' : available + ' 个可选'}</b>
-          <span>·</span>{blocked} 个冲突<span>·</span>{unknown} 个时间待定</p>
+        <p>{xf} 学分
+          {typeof lock === 'string'
+            ? <b>{available > 1 ? (available - 1) + ' 个可换班次' : '已固定班次'}</b>
+            : available > 0 && <b>{available} 个可选</b>}
+          {blocked > 0 && <span>{blocked} 个冲突</span>}
+          {unknown > 0 && <span>{unknown} 个时间待定</span>}
+        </p>
       </div>
       <button className={lock === undefined ? primary : secondary} data-action="pin-course"
         disabled={!available} onClick={() => choose(lock === null ? undefined : null)}>
@@ -224,16 +228,16 @@ function SectionList({ course, bells, lock, showAll, setShowAll, choose }: Secti
             </button>
           </header>
           {s.slots.map((slot, i) => <div key={i} className="section-time">
-            <span><Clock3 size={14} />{slotTime(slot)} <small>{slotClock(slot, bells)}</small></span>
-            <span>{slot.zcsm || formatWeeks(slot.skzc)}</span>
-            <span><MapPin size={14} />{locationOf(slot)}</span>
+            <span>{slotTime(slot)} <small>{slotClock(slot, bells)}</small></span>
+            <span>{slotWeeks(slot)}</span>
+            <span>{locationOf(slot)}</span>
           </div>)}
           {short.has(s) && <p>全学期只排了 {short.get(s)} 节，明显少于同课其他班，请核实是否适用。</p>}
           <OptionNote option={option} />
         </article>
       })}
     </div>
-    <footer>可选表示与其他固定课时间兼容。资格和余量以教务为准，临时固定不会修改已保存的课表。</footer>
+    <footer>可选班次与固定课时间兼容，资格和余量以教务为准。临时固定不修改已存课表。</footer>
   </section>
 }
 
