@@ -18,6 +18,8 @@
     "build": "electron-vite build",
     "start": "electron .",
     "smoke": "node scripts/smoke.mjs",
+    "smoke:update": "node scripts/smoke-update.mjs",
+    "update:keygen": "node scripts/update-keygen.mjs",
     "package:win": "pnpm build && node scripts/package-win.mjs"
   },
   "dependencies": {

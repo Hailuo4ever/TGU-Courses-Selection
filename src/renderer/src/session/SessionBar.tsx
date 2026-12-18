@@ -7,6 +7,7 @@ import type { ManagePlan, SaveSchedule } from '../plans'
 import { AccountDialog } from './AccountDialog'
 import { Appearance } from '../Appearance'
 import { SyncButton } from './SyncButton'
+import { UpdateButton } from './UpdateButton'
 
 interface WorkspaceProps {
   semester: Semester | null
@@ -71,6 +72,7 @@ export function SessionBar({ semester, disabled, view, onView, session, onConnec
       <div className="catalog-status"><LocalStatus semester={semester} session={session}
         currentTerm={currentTerm} onChoose={onChoose} disabled={disabled} /></div>
       <div className="app-actions">
+        <UpdateButton disabled={disabled} />
         <Appearance />
         <button className="account-button" data-action="connect" data-connected={!!session?.authenticated}
           disabled={disabled} onClick={onConnect} title={label}>

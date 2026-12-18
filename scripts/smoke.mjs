@@ -1382,6 +1382,8 @@ async function checkWindow() {
         assert.equal(offline.requests(), 0, '空库启动不应自动访问教务')
         assert.equal(result.isolated, true)
         assert.deepEqual(result.methods, [
+          'getAppVersion', 'checkForUpdates', 'downloadUpdate', 'installUpdate', 'cancelUpdate',
+          'openUpdatePage', 'onUpdateProgress',
           'health', 'getCurrentSemester', 'getDictionaries', 'getBellSchedule', 'listCourses',
           'listPlans', 'createPlan', 'createSchedule', 'clonePlan', 'renamePlan', 'deletePlan',
           'getPlanItems', 'addPlanItem', 'removePlanItem', 'exportPlanPng', 'exportPlanJson', 'importPlanJson',

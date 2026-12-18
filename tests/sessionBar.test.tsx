@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AccountDialog } from '../src/renderer/src/session/AccountDialog'
 import { SessionBar } from '../src/renderer/src/session/SessionBar'
 import { SemesterPicker } from '../src/renderer/src/session/SyncButton'
+import { UpdateDialog } from '../src/renderer/src/session/UpdateButton'
 import { observeSync, progressPercent, sessionIssue, trainingPlanSummary } from '../src/renderer/src/session/sync'
 import type { SyncProgress, TrainingPlan } from '../src/shared/types'
+import type { UpdateInfo, UpdateState } from '../src/shared/updates'
 
 describe('教务同步栏', () => {
   it('未登录只展示本地课表学期，登录后要求手动选择，确认后可再切换', () => {
@@ -13,6 +15,8 @@ describe('教务同步栏', () => {
     const empty = renderToStaticMarkup(<SessionBar semester={null} {...props} />)
     expect(empty).toContain('尚未同步本地课程')
     expect(empty).toContain('连接教务账号')
+    expect(empty).toContain('aria-label="检查更新"')
+    expect(empty).not.toContain('data-update-state')
     const semester = {
       zxjxjhh: '2026-2027-1-1', zxjxjhm: '2026-2027学年秋', total_courses: 2725,
       is_current: true, synced_at: '2026-12-16T03:17:00.000Z'
@@ -58,6 +62,54 @@ describe('教务同步栏', () => {
 
   it('未知 IPC 异常不回显潜在敏感内容', () => {
     expect(sessionIssue(new Error('Cookie: sample=demo')).message).not.toContain('sample')
+  })
+})
+
+describe('应用更新', () => {
+  const info: UpdateInfo = {
+    version: '0.3.2', notes: '修复课程检索 <img src=x>',
+    components: [{ name: 'renderer', size: 1536 }, { name: 'preload', size: 512 }], total: 2048
+  }
+  const dialog = (state: UpdateState, cancelling = false) => renderToStaticMarkup(
+    <UpdateDialog state={state} version="0.3.1" cancelling={cancelling} onClose={vi.fn()} onAction={vi.fn()} />
+  )
+
+  it('列出变更组件与下载量，以纯文本显示远程说明，下载前不展示重启按钮', () => {
+    const html = dialog({ status: 'available', info })
+    expect(html).toContain('当前版本 v0.3.1')
+    expect(html).toContain('发现新版本 v0.3.2')
+    expect(html).toContain('修复课程检索 &lt;img')
+    expect(html).not.toContain('核心功能')
+    expect(html).toContain('用户界面')
+    expect(html).toContain('1.5 KB')
+    expect(html).toContain('进程通信')
+    expect(html).toContain('512 B')
+    expect(html).toContain('2 KB')
+    expect(html).toContain('download-update')
+    expect(html).not.toContain('install-update')
+  })
+
+  it('下载中允许取消，就绪后由用户确认重启，切换时禁用重复操作', () => {
+    const state = { status: 'downloading' as const, info, received: 1536 }
+    const html = dialog(state)
+    expect(html).toContain('75%')
+    expect(html).toContain('cancel-update')
+    expect(html).not.toMatch(/install-update|aria-label="关闭"/)
+    expect(dialog(state, true)).toMatch(/data-action="cancel-update" disabled/)
+    const ready = dialog({ status: 'ready', info })
+    expect(ready).toContain('稍后重启')
+    expect(ready).toContain('install-update')
+    expect(dialog({ status: 'installing', info })).not.toContain('<button')
+  })
+
+  it('运行环境不兼容时才引导下载完整版，失败可重试', () => {
+    const incompatible = dialog({ status: 'incompatible', version: '1.0.0' })
+    expect(incompatible).toContain('open-release')
+    expect(incompatible).not.toContain('download-update')
+    expect(dialog({ status: 'current' })).not.toMatch(/open-release|download-update|install-update/)
+    const failed = dialog({ status: 'error', message: '校验失败' })
+    expect(failed).toContain('校验失败')
+    expect(failed).toContain('retry-update')
   })
 })
 

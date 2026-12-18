@@ -2,7 +2,11 @@
 
 [下载 Windows x64 免安装版](https://github.com/Hailuo4ever/TGU-Courses-Selection/releases/latest)
 
-**升级**　下载新版 `win-x64.zip`，退出旧版，完整解压到新文件夹，双击 `TGU-Courses-Selection.exe`。同一 Windows 账户下会继续使用已保存的本地课表。
+**首次使用**　下载完整的 `win-x64.zip`，解压到可写文件夹，双击 `TGU-Courses-Selection.exe`。
+
+**更新应用**　点击右上角调色板旁的“检查更新”，确认更新内容和下载大小后点击“下载更新”。下载完成可立即重启，也可以下次打开时生效。普通更新只下载有变化的组件。运行环境不兼容时，请按提示下载新版完整包并解压到新文件夹。同一 Windows 账户下会继续使用已保存的本地课表。
+
+**已下载原版 v0.3.0，找不到“检查更新”**　只需下载一次 [v0.3.0 过渡补丁](https://github.com/Hailuo4ever/TGU-Courses-Selection/releases/download/v0.3.0/TGU-Courses-Selection-v0.3.0-win-x64-updater-patch.zip)。退出应用，先将原目录的 `resources/app` 改名备份，再把补丁中的 `resources/app` 复制到相同位置。重开后看到“检查更新”即完成，版本号仍为 v0.3.0。已有该按钮的用户无需补丁。
 
 ![课程检索与全学期课表](docs/screenshots/planner.png)
 
@@ -30,3 +34,5 @@
 ## 本地运行依赖
 
 Node.js `>=22.14.0`（实测 `24.15.0`） · pnpm `10.33.2` · Electron `45.7.0`
+
+[组件更新的构建、验证与发布](docs/UPDATES.md)

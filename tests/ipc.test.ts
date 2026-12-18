@@ -42,21 +42,46 @@ function setup() {
     loginWithCookie: vi.fn(), logout: vi.fn()
   }
   const crawler = { running: false, fetchTrainingPlan: vi.fn(), startSync: vi.fn(), cancelSync: vi.fn() }
+  const updater = {
+    version: '0.3.0', check: vi.fn(), download: vi.fn(), cancel: vi.fn(), install: vi.fn()
+  }
   vi.mocked(ipcMain.handle).mockClear()
   vi.mocked(dialog.showOpenDialog).mockReset()
   vi.mocked(dialog.showSaveDialog).mockReset()
-  registerIpc(db, page, () => win as unknown as BrowserWindow, auth, crawler)
+  registerIpc(db, page, () => win as unknown as BrowserWindow, auth, crawler, updater)
   const handlers = new Map(vi.mocked(ipcMain.handle).mock.calls)
   const event = { sender, senderFrame: frame }
   vi.mocked(ipcRenderer.invoke).mockImplementation(async (name, ...args) =>
     handlers.get(name)!(event as unknown as IpcMainInvokeEvent, ...args))
-  return { db, frame, win, sender, auth, crawler, handlers, event }
+  return { db, frame, win, sender, auth, crawler, updater, handlers, event }
 }
+
+it('更新只接收主窗口操作，不允许页面指定下载源或本地路径，同步时不重启', async () => {
+  const { updater, crawler, frame } = setup()
+  const listener = vi.fn()
+  const stop = api.onUpdateProgress(listener)
+  expect(await api.getAppVersion()).toBe('0.3.0')
+  updater.download.mockImplementation(send => {
+    send({ status: 'downloading', received: 1 })
+    frame.url = 'about:blank'
+    send({ status: 'downloading', received: 2 })
+  })
+  // @ts-expect-error preload 丢弃额外参数
+  await api.downloadUpdate('https://example.org/', 'D:/')
+  expect(updater.download).toHaveBeenCalledWith(expect.any(Function))
+  expect(listener).toHaveBeenCalledTimes(1)
+  stop()
+  expect(ipcRenderer.listenerCount(channels.onUpdateProgress)).toBe(0)
+  frame.url = page
+  crawler.running = true
+  expect(await api.installUpdate()).toMatchObject({ status: 'error' })
+  expect(updater.install).not.toHaveBeenCalled()
+})
 
 it('允许主页面查询参数和锚点变化，桥接数据库查询和方案读写', async () => {
   const { db, handlers, crawler } = setup()
   expect([...handlers.keys()].sort()).toEqual(
-    Object.values(channels).filter(name => name !== channels.onSyncProgress).sort())
+    Object.values(channels).filter(name => name !== channels.onSyncProgress && name !== channels.onUpdateProgress).sort())
   const course = sampleCourse()
   db.refreshSemester({
     zxjxjhh: course.zxjxjhh, zxjxjhm: '2026-2027学年秋', courses: [course], dictionaries: []

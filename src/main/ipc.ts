@@ -1,4 +1,6 @@
-import { ipcMain, type BrowserWindow } from 'electron'
+import { ipcMain, shell, type BrowserWindow } from 'electron'
+import { repositoryUrl } from '../shared/branding'
+import type { Updater } from './updater'
 import { channels, type CourseKey, type PlannerApi } from '../shared/types'
 import type { CourseDatabase } from './db'
 import type { JwxsAuth } from './jwxs/auth'
@@ -6,7 +8,7 @@ import type { JwxsCrawler } from './jwxs/crawler'
 import { PlanFileError } from './planBackup'
 import { openPlanFile, savePlanFile } from './planFiles'
 
-type RequestName = Exclude<keyof PlannerApi, 'onSyncProgress'>
+type RequestName = Exclude<keyof PlannerApi, 'onSyncProgress' | 'onUpdateProgress'>
 type Handler<K extends RequestName> = (
   window: BrowserWindow, ...args: Parameters<PlannerApi[K]>
 ) => ReturnType<PlannerApi[K]> | Awaited<ReturnType<PlannerApi[K]>>
@@ -29,7 +31,8 @@ export function registerIpc(
   rendererUrl: string,
   getMainWindow: () => BrowserWindow | null,
   auth: Pick<JwxsAuth, 'busy' | 'getSessionStatus' | 'openLoginWindow' | 'loginWithCookie' | 'logout'>,
-  crawler: Pick<JwxsCrawler, 'running' | 'fetchTrainingPlan' | 'startSync' | 'cancelSync'>
+  crawler: Pick<JwxsCrawler, 'running' | 'fetchTrainingPlan' | 'startSync' | 'cancelSync'>,
+  updater: Pick<Updater, 'version' | 'check' | 'download' | 'cancel' | 'install'>
 ): void {
   const appPage = rendererUrl.split(/[?#]/, 1)[0]
 
@@ -50,6 +53,19 @@ export function registerIpc(
     })
   }
 
+  handle('getAppVersion', () => updater.version)
+  handle('checkForUpdates', () => updater.check())
+  handle('downloadUpdate', win => updater.download(state => {
+    if (trustedWindow() === win) win.webContents.send(channels.onUpdateProgress, state)
+  }))
+  handle('cancelUpdate', () => updater.cancel())
+  handle('installUpdate', () => {
+    if (auth.busy || crawler.running) return { status: 'error', message: '请等待登录或同步结束后再重启。' }
+    return updater.install()
+  })
+  handle('openUpdatePage', async () => {
+    if (repositoryUrl) await shell.openExternal(repositoryUrl + '/releases/latest')
+  })
   handle('health', () => db.health())
   handle('getCurrentSemester', () => db.getCurrentSemester())
   handle('getDictionaries', () => db.getDictionaries())

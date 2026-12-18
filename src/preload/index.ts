@@ -1,7 +1,21 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { channels, type PlannerApi, type SyncProgress } from '../shared/types'
+import { channels, type PlannerApi } from '../shared/types'
+
+function subscribe<T>(channel: string, callback: (event: T) => void) {
+  if (typeof callback !== 'function') throw new TypeError('进度回调无效')
+  const listener = (_event: IpcRendererEvent, progress: T) => callback(progress)
+  ipcRenderer.on(channel, listener)
+  return () => { ipcRenderer.removeListener(channel, listener) }
+}
 
 const api: PlannerApi = {
+  getAppVersion: () => ipcRenderer.invoke(channels.getAppVersion),
+  checkForUpdates: () => ipcRenderer.invoke(channels.checkForUpdates),
+  downloadUpdate: () => ipcRenderer.invoke(channels.downloadUpdate),
+  cancelUpdate: () => ipcRenderer.invoke(channels.cancelUpdate),
+  installUpdate: () => ipcRenderer.invoke(channels.installUpdate),
+  openUpdatePage: () => ipcRenderer.invoke(channels.openUpdatePage),
+  onUpdateProgress: callback => subscribe(channels.onUpdateProgress, callback),
   health: () => ipcRenderer.invoke(channels.health),
   getCurrentSemester: () => ipcRenderer.invoke(channels.getCurrentSemester),
   getDictionaries: () => ipcRenderer.invoke(channels.getDictionaries),
@@ -26,12 +40,7 @@ const api: PlannerApi = {
   fetchTrainingPlan: (...args) => ipcRenderer.invoke(channels.fetchTrainingPlan, ...args),
   startSync: (...args) => ipcRenderer.invoke(channels.startSync, ...args),
   cancelSync: () => ipcRenderer.invoke(channels.cancelSync),
-  onSyncProgress: callback => {
-    if (typeof callback !== 'function') throw new TypeError('进度回调无效')
-    const listener = (_event: IpcRendererEvent, progress: SyncProgress) => callback(progress)
-    ipcRenderer.on(channels.onSyncProgress, listener)
-    return () => { ipcRenderer.removeListener(channels.onSyncProgress, listener) }
-  }
+  onSyncProgress: callback => subscribe(channels.onSyncProgress, callback)
 }
 
 contextBridge.exposeInMainWorld('api', api)

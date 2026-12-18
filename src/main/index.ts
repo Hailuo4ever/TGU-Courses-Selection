@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, net, shell } from 'electron'
 import { productName, repositoryUrl } from '../shared/branding'
 import { CourseDatabase } from './db'
 import { registerIpc } from './ipc'
 import { JwxsAuth } from './jwxs/auth'
 import { JwxsCrawler } from './jwxs/crawler'
+import { Updater } from './updater'
 
 // Electron 按产品名分配默认目录。老用户沿用已有课表、方案偏好和教务会话。
 const databaseFile = 'tgu_courses.sqlite'
@@ -50,7 +51,7 @@ function createWindow(): BrowserWindow {
 
 function startupFailed(error: unknown): void {
   console.error('应用启动失败', error)
-  app.exit(1)
+  if (!app.emit('tgu-startup-failed')) app.exit(1)
 }
 
 app.whenReady().then(() => {
@@ -58,6 +59,17 @@ app.whenReady().then(() => {
   const db = new CourseDatabase(path)
   const auth = new JwxsAuth()
   const crawler = new JwxsCrawler(db, auth.fetch)
+  const root = app.getAppPath()
+  const current = resolve(import.meta.dirname, '../..')
+  const updater = new Updater({
+    root, current, runtime: process.versions.electron,
+    version: app.isPackaged && current !== root ? basename(current) : app.getVersion(),
+    fetch: (url, init) => net.fetch(url, init),
+    restart() {
+      app.relaunch()
+      setImmediate(() => app.quit())
+    }
+  })
   let mainWindow: BrowserWindow | null = null
   function openMainWindow() {
     mainWindow = createWindow()
@@ -68,10 +80,11 @@ app.whenReady().then(() => {
     void mainWindow.loadURL(rendererUrl).catch(startupFailed)
   }
   app.once('will-quit', () => {
+    void updater.cancel()
     crawler.cancelSync()
     db.close()
   })
-  registerIpc(db, rendererUrl, () => mainWindow, auth, crawler)
+  registerIpc(db, rendererUrl, () => mainWindow, auth, crawler, updater)
   openMainWindow()
   app.on('activate', () => {
     if (!mainWindow) openMainWindow()

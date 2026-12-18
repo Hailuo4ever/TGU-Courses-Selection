@@ -10,4 +10,5 @@ coverage/
 .env.local
 .env.*.local
 *.pem
+!/update-public.pem
 *.pfx

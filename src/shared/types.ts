@@ -1,3 +1,5 @@
+import type { UpdateState } from './updates'
+
 export interface Semester {
   zxjxjhh: string
   zxjxjhm: string
@@ -238,6 +240,13 @@ export interface SyncProgress {
 }
 
 export interface PlannerApi {
+  getAppVersion(): Promise<string>
+  checkForUpdates(): Promise<UpdateState>
+  downloadUpdate(): Promise<UpdateState>
+  cancelUpdate(): Promise<UpdateState>
+  installUpdate(): Promise<UpdateState>
+  openUpdatePage(): Promise<void>
+  onUpdateProgress(callback: (state: UpdateState) => void): () => void
   health(): Promise<DatabaseHealth>
   getCurrentSemester(): Promise<Semester | null>
   getDictionaries(): Promise<DictionaryEntry[]>
@@ -268,6 +277,13 @@ export interface PlannerApi {
 }
 
 export const channels = {
+  getAppVersion: 'update:version',
+  checkForUpdates: 'update:check',
+  downloadUpdate: 'update:download',
+  cancelUpdate: 'update:cancel',
+  installUpdate: 'update:install',
+  openUpdatePage: 'update:release',
+  onUpdateProgress: 'update:progress',
   health: 'db:health',
   getCurrentSemester: 'db:semester',
   getDictionaries: 'db:dictionaries',
