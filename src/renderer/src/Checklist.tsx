@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ClipboardCopy, Copy, TriangleAlert } from 'lucide-react'
+import { CheckmarkRegular } from '@fluentui/react-icons/headless/svg/checkmark'
+import { ClipboardRegular } from '@fluentui/react-icons/headless/svg/clipboard'
+import { CopyRegular } from '@fluentui/react-icons/headless/svg/copy'
+import { WarningRegular } from '@fluentui/react-icons/headless/svg/warning'
 import { detectConflicts } from '../../shared/conflictEngine'
 import type { CourseSection } from '../../shared/types'
 import { Dialog, primary } from './session/Dialog'
@@ -49,32 +52,31 @@ export function Checklist({ name, summary, onClose }: {
     const copied = feedback === key
     return (
       <td>
-        <button data-action={'copy-' + field} aria-label={label} title={label} data-copied={copied}
+        <button data-action={'copy-' + field} aria-label={label + ' ' + course[field]} title={label} data-copied={copied}
           onClick={() => copy(key, course[field])}>
-          {copied ? <><Check size={14} />已复制</> : <><code>{course[field]}</code><Copy size={13} /></>}
+          {copied ? <><CheckmarkRegular fontSize={14} />已复制</> : <><code>{course[field]}</code><CopyRegular fontSize={13} /></>}
         </button>
       </td>
     )
   }
 
   return (
-    <Dialog title="抢课速查清单" onClose={onClose}>
+    <Dialog title="选课清单" onClose={onClose}>
       <div className="checklist-info">
         <strong>{name}</strong> · {summary.uniqueCredits} 学分
       </div>
       {(hard > 0 || duplicate > 0) && (
         <div className="checklist-risk" role="alert">
-          <TriangleAlert size={17} />全学期风险
+          <WarningRegular fontSize={17} />全学期风险
           {hard > 0 && <b>硬时间冲突 {hard} 组</b>}
           {duplicate > 0 && <b>同课程号重复 {duplicate} 组</b>}
-          请在选课前核对班次。
         </div>
       )}
-      {missing > 0 && <p className="mb-3 text-amber-800">已略过 {missing} 个停开或本地课程库中不存在的班次。</p>}
+      {missing > 0 && <p className="mb-3 text-(color:--warning)">已略过 {missing} 个停开或缺失的班次。</p>}
       <div className="checklist-table">
         {selected.length ? (
-          <table>
-            <thead><tr>{headings.map(label => <th key={label}>{label}</th>)}</tr></thead>
+          <table aria-label="全学期选课清单">
+            <thead><tr>{headings.map(label => <th key={label} scope="col" title={label}>{label.split(' ')[0]}</th>)}</tr></thead>
             <tbody>{selected.map(course => (
               <tr key={sectionId(course)} data-section={course.kch + '-' + course.kxh}>
                 <th scope="row">{course.kcm}</th>
@@ -92,10 +94,10 @@ export function Checklist({ name, summary, onClose }: {
       <div className="checklist-footer">
         {feedback === 'error'
           ? <span role="alert" className="text-red-700">剪贴板不可用，请手动复制表格内容。</span>
-          : <span role="status">{feedback ? '已复制到剪贴板' : '点击课程号或课序号即可复制，前导零会保留。'}</span>}
+          : <span role="status">{feedback ? '已复制到剪贴板' : ''}</span>}
         <button className={primary} disabled={!selected.length} data-action="copy-all"
           onClick={() => copy('all', checklistText(selected))}>
-          {feedback === 'all' ? <><Check size={16} />已复制</> : <><ClipboardCopy size={16} />一键复制整份清单文本</>}
+          {feedback === 'all' ? <><CheckmarkRegular fontSize={16} />已复制</> : <><ClipboardRegular fontSize={16} />复制清单</>}
         </button>
       </div>
     </Dialog>

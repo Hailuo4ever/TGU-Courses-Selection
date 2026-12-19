@@ -1,5 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { ExternalLink, Github, LoaderCircle, LogOut, RefreshCw } from 'lucide-react'
+import { ArrowSyncRegular } from '@fluentui/react-icons/headless/svg/arrow-sync'
+import { CodeRegular } from '@fluentui/react-icons/headless/svg/code'
+import { OpenRegular } from '@fluentui/react-icons/headless/svg/open'
+import { SignOutRegular } from '@fluentui/react-icons/headless/svg/sign-out'
+import { SpinnerIosRegular } from '@fluentui/react-icons/headless/svg/spinner-ios'
 import type { SessionStatus, TrainingPlan } from '../../../shared/types'
 import { repositoryUrl } from '../../../shared/branding'
 import { Dialog, primary, secondary } from './Dialog'
@@ -13,10 +17,10 @@ interface AccountDialogProps {
 }
 
 const activity = {
-  openLoginWindow: '请在独立窗口中登录，关闭该窗口可取消登录。',
+  openLoginWindow: '请在教务窗口登录，关闭窗口可取消。',
   loginWithCookie: '正在验证 Cookie…',
   getSessionStatus: '正在检测当前会话…',
-  fetchTrainingPlan: '正在抓取个人培养方案…',
+  fetchTrainingPlan: '正在获取培养方案…',
   logout: '正在注销本地会话…'
 }
 
@@ -83,22 +87,28 @@ export function AccountDialog({ session, onChange, onClose, onPlan }: AccountDia
   }
 
   const connected = session?.authenticated
-  const title = connected ? '教务账号' : cookieMode ? '粘贴 Cookie 登录' : '连接教务账号'
+  const title = connected ? '教务账号' : cookieMode ? 'Cookie 登录' : '连接教务账号'
   return (
     <Dialog title={title} onClose={busy ? undefined : onClose}>
       {cookieMode ? (
         <form onSubmit={submit} autoComplete="off">
-          <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-[13px] leading-6 text-(color:--body)">
-            <li>在已登录教务系统的浏览器中，打开开发者工具的「网络（Network）」面板，刷新页面。</li>
-            <li>选择任一教务请求，从请求标头中复制完整的 Cookie，需包含 JSESSIONID。请勿分享给他人。</li>
-          </ol>
-          <label className="block text-[13px] font-medium">
+          <label className="block font-medium">
             Cookie
             <input ref={input} type="password" spellCheck={false} required autoFocus disabled={!!busy}
-              placeholder="粘贴完整 Cookie" autoComplete="off"
-              className="mt-1.5 block h-10 w-full rounded-lg border border-(--control-edge) px-3 font-normal" />
+              placeholder="粘贴完整 Cookie" autoComplete="off" aria-describedby="cookie-hint"
+              className="dialog-field mt-1.5" />
           </label>
-          <div className="mt-5 flex justify-end gap-2.5">
+          <p id="cookie-hint" className="mt-2 text-[13px] text-(color:--body)">
+            需包含 JSESSIONID。请勿向他人分享 Cookie。
+          </p>
+          <details className="mt-3 text-[13px] text-(color:--body)">
+            <summary className="cursor-pointer font-medium text-(color:--brand)">如何获取 Cookie</summary>
+            <ol className="mt-2 list-decimal space-y-1 pl-5">
+              <li>登录教务系统，打开开发者工具的「网络」面板并刷新页面。</li>
+              <li>选中教务请求，复制请求标头中完整的 Cookie。</li>
+            </ol>
+          </details>
+          <div className="dialog-actions">
             <button type="button" className={secondary} disabled={!!busy}
               onClick={() => { setCookieMode(false); setNotice('') }}>返回</button>
             <button type="submit" className={primary} disabled={!!busy} data-action="login-cookie">
@@ -108,52 +118,55 @@ export function AccountDialog({ session, onChange, onClose, onPlan }: AccountDia
         </form>
       ) : (
         <>
-          <p className="mb-5 text-[13px] leading-6 text-(color:--body)">
-            {connected ? '注销仅清除本机的教务会话，已同步课程和本地方案会保留。'
-              : '在教务独立窗口中完成登录。若此前已在本机登录，可直接检测当前会话。'}
-          </p>
           {connected ? (
-            <div className="mb-4">
-              <button className={primary} disabled={!!busy} data-action="fetch-training-plan"
-                onClick={() => run('fetchTrainingPlan')}>抓取个人培养方案</button>
-              <p className="mt-2 text-xs text-(color:--muted)">培养方案仅在本次使用期间保留，注销或退出后清除。</p>
+            <div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex min-w-0 items-center gap-2 font-medium">
+                  <span className="size-2 shrink-0 rounded-full bg-(--brand)" />
+                  <span className="truncate" title={session.studentName}>{session.studentName || '教务已连接'}</span>
+                </span>
+                <button className={primary} disabled={!!busy} data-action="fetch-training-plan"
+                  onClick={() => run('fetchTrainingPlan')}>抓取个人培养方案</button>
+              </div>
+              <p className="mt-3 text-[13px] leading-5 text-(color:--body)">
+                注销或退出后会清除培养方案，已同步课程和本地课表会保留。
+              </p>
               {summary && <p role="status" data-testid="training-plan-summary"
-                className="mt-3 rounded-lg bg-(--mint) p-3 text-[13px] leading-6 whitespace-pre-line">{summary}</p>}
+                className="mt-3 rounded-md bg-(--soft) p-3 leading-6 whitespace-pre-line">{summary}</p>}
               {summary && onPlan && <button className={secondary + ' mt-3'} onClick={onClose}
                 data-action="view-study">查看学期清单</button>}
             </div>
           ) : (
-            <div className="mb-4 flex gap-2.5">
+            <div className="flex gap-2.5">
               <button className={primary + ' grow'} disabled={!!busy} data-action="open-login"
-                onClick={() => run('openLoginWindow')}><ExternalLink size={15} />打开教务登录窗口</button>
+                onClick={() => run('openLoginWindow')}><OpenRegular fontSize={16} />教务系统登录</button>
               <button className={secondary + ' grow'} disabled={!!busy} data-action="cookie"
-                onClick={() => { setCookieMode(true); setNotice('') }}>粘贴 Cookie 登录</button>
+                onClick={() => { setCookieMode(true); setNotice('') }}>Cookie 登录</button>
             </div>
           )}
-          <div className="flex items-center justify-between border-t border-(--edge) pt-4 text-[13px]">
-            <button className="flex items-center gap-1.5 text-(color:--brand) disabled:opacity-55"
+          <div className="account-links">
+            <button className="text-button"
               data-action="check-session" disabled={!!busy} onClick={() => run('getSessionStatus')}>
-              <RefreshCw size={14} />检测当前会话
+              <ArrowSyncRegular fontSize={14} />检测当前会话
             </button>
-            {repositoryUrl && <a href={repositoryUrl} target="_blank" rel="noopener noreferrer"
-              className="flex items-center gap-1 text-(color:--muted) hover:text-(color:--brand)">
-              <Github size={14} />GitHub
+            {repositoryUrl && <a href={repositoryUrl} target="_blank" rel="noopener noreferrer">
+              <CodeRegular fontSize={14} />GitHub
             </a>}
-            <button className="flex items-center gap-1.5 text-(color:--muted) hover:text-red-700 disabled:opacity-55"
+            <button className="text-button"
               data-action="logout" disabled={!!busy} onClick={() => run('logout')}>
-              <LogOut size={14} />注销本地会话
+              <SignOutRegular fontSize={14} />注销本地会话
             </button>
           </div>
         </>
       )}
       {busy && <p role="status" className="mt-4 flex items-center gap-2 text-[13px] text-(color:--muted)">
-        <LoaderCircle size={15} className="animate-spin" />{activity[busy]}
+        <SpinnerIosRegular fontSize={15} className="animate-spin" />{activity[busy]}
         {busy === 'fetchTrainingPlan' && <button className={secondary + ' ml-auto'}
           data-action="cancel-training-plan" disabled={cancelling} onClick={cancelTrainingPlan}>
           {cancelling ? '正在取消…' : '取消抓取'}
         </button>}
       </p>}
-      {notice && <p role="alert" className="mt-4 text-[13px] text-amber-800">{notice}</p>}
+      {notice && <p role="alert" className="dialog-alert">{notice}</p>}
     </Dialog>
   )
 }

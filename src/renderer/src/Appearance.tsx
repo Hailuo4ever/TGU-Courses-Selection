@@ -1,5 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
-import { Check, Palette, RotateCcw } from 'lucide-react'
+import { ArrowCounterclockwiseRegular } from '@fluentui/react-icons/headless/svg/arrow-counterclockwise'
+import { CheckmarkRegular } from '@fluentui/react-icons/headless/svg/checkmark'
+import { ColorRegular } from '@fluentui/react-icons/headless/svg/color'
 import { Dialog, primary, secondary } from './session/Dialog'
 import { createTheme, defaultColor, courseToneLabels, type Theme } from './theme'
 
@@ -48,7 +50,7 @@ export function Appearance() {
   return <>
     <button className="icon-button" data-action="appearance" aria-label="外观设置" title="外观设置"
       onClick={() => { setOriginal(theme.seed); setHex(theme.seed); setFailed(false) }}>
-      <Palette size={18} />
+      <ColorRegular fontSize={20} />
     </button>
     {original && <Dialog title="外观设置" onClose={cancel}>
       <form className="appearance" onSubmit={event => {
@@ -67,28 +69,32 @@ export function Appearance() {
             {presets.map(([name, color]) => <button type="button" key={color} aria-label={name} title={name}
               aria-pressed={theme.seed.toUpperCase() === color.toUpperCase()}
               style={{ backgroundColor: color }} onClick={() => change(color)}>
-              {theme.seed.toUpperCase() === color.toUpperCase() && <Check size={18} />}
+              {theme.seed.toUpperCase() === color.toUpperCase() && <CheckmarkRegular fontSize={18} />}
             </button>)}
           </div>
         </fieldset>
         <div className="custom-color">
           <label htmlFor="theme-color">自定义颜色</label>
           <input type="color" id="theme-color" value={theme.seed} onChange={event => change(event.target.value)} />
-          <input type="text" aria-label="主题色 HEX" data-action="theme-hex" value={hex} autoComplete="off"
+          <input className="dialog-field" type="text" aria-label="主题色 HEX" data-action="theme-hex" value={hex} autoComplete="off"
             aria-invalid={!valid.test(hex)} maxLength={7} onChange={event => change(event.target.value.trim())} />
         </div>
-        {!valid.test(hex) && <p role="alert">请输入六位十六进制色值，例如 #11764F。</p>}
-        <div className="course-palette" aria-label="课程配色预览">
-          {(['required', 'limited', 'elective', 'general'] as const).map(tone => (
-            <span key={tone} style={{ backgroundColor: theme.courses[tone].fill, color: theme.courses[tone].ink }}>
-              {courseToneLabels[tone]}
-            </span>
-          ))}
-        </div>
+        {!valid.test(hex) && <p role="alert">请输入六位色值，例如 #11764F。</p>}
+        <fieldset>
+          <legend>课程配色</legend>
+          <div className="course-palette">
+            {(['required', 'limited', 'elective', 'general', 'unknown'] as const).map(tone => {
+              const { fill, ink, accent } = theme.courses[tone]
+              return <span key={tone} style={{ backgroundColor: fill, color: ink, borderColor: accent }}>
+                {courseToneLabels[tone]}
+              </span>
+            })}
+          </div>
+        </fieldset>
         {failed && <p role="alert">无法保存外观偏好，关闭后将恢复先前的颜色。</p>}
-        <footer>
+        <footer className="dialog-actions">
           <button type="button" className="text-button" data-action="theme-reset" onClick={() => change(defaultColor)}>
-            <RotateCcw size={14} />恢复默认
+            <ArrowCounterclockwiseRegular fontSize={14} />恢复默认
           </button>
           <button type="button" className={secondary} onClick={cancel}>取消</button>
           <button className={primary} data-action="theme-save" disabled={!valid.test(hex)}>保存</button>

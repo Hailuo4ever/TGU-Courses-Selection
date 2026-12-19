@@ -28,7 +28,7 @@ function mockCanvas() {
   const labels: { value: string, x: number, y: number }[] = []
   const boxes: { color: string, x: number, y: number, w: number, h: number }[] = []
   const ctx = {
-    fillStyle: '', scale: vi.fn(), beginPath() {}, fill() {},
+    fillStyle: '', strokeText: vi.fn(), scale: vi.fn(), beginPath() {}, fill() {},
     measureText: (line: string) => ({ width: [...line].length * 12 }),
     fillText(value: string, x: number, y: number) { labels.push({ value, x, y }) },
     roundRect(x: number, y: number, w: number, h: number) {
@@ -53,6 +53,8 @@ describe('离线课表海报', () => {
     expect(bytes).toEqual(new Uint8Array([137, 80, 78, 71]))
     expect(canvas.toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/png')
     expect(ctx.scale).toHaveBeenCalledWith(2, 2)
+    expect(ctx.strokeText).toHaveBeenCalledWith(language.kcm, expect.any(Number), expect.any(Number))
+    expect(ctx).toMatchObject({ font: expect.stringContaining('HarmonyOS Sans SC') })
     expect([canvas.width, canvas.height]).toEqual([boxes[0].w * 2, boxes[0].h * 2])
     expect(boxes.filter(r => r.color === '#fff' || r.color === createTheme(defaultColor).soft)).toHaveLength(70)
     for (const item of [

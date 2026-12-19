@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { LoaderCircle, RefreshCw, TriangleAlert, X } from 'lucide-react'
+import { ArrowSyncRegular } from '@fluentui/react-icons/headless/svg/arrow-sync'
+import { DismissRegular } from '@fluentui/react-icons/headless/svg/dismiss'
+import { SpinnerIosRegular } from '@fluentui/react-icons/headless/svg/spinner-ios'
+import { WarningRegular } from '@fluentui/react-icons/headless/svg/warning'
+import '@fluentui/react-icons/headless/styles.css'
 import { WorkspaceViews } from './session/SessionBar'
 import { Planner } from './Planner'
 import { PlanReadError, updatePlans, type ManagePlan } from './plans'
@@ -96,10 +100,10 @@ function App() {
     <main className="startup" data-state={failed ? 'error' : 'loading'} role="status">
       {failed ? (
         <>
-          <TriangleAlert />无法读取本地数据。
-          <button className="text-button" onClick={() => reload()}><RefreshCw size={15} />重新读取</button>
+          <WarningRegular fontSize={24} />无法读取本地数据。
+          <button className="text-button" onClick={() => reload()}><ArrowSyncRegular fontSize={15} />重新读取</button>
         </>
-      ) : <><LoaderCircle className="animate-spin" />正在读取本地课程…</>}
+      ) : <><SpinnerIosRegular fontSize={24} className="animate-spin" />正在读取本地课程…</>}
     </main>
   )
 
@@ -110,9 +114,9 @@ function App() {
         {(training, generation, access) => <>
           {notice && (
             <div className="plan-notice" role="status">
-              <TriangleAlert size={16} />{notice}
+              <WarningRegular fontSize={16} />{notice}
               <button className="text-button" onClick={() => reload()}>重新读取</button>
-              <button className="icon-button" aria-label="关闭提示" onClick={() => setNotice('')}><X size={16} /></button>
+              <button className="icon-button" aria-label="关闭提示" onClick={() => setNotice('')}><DismissRegular fontSize={16} /></button>
             </div>
           )}
           <Planner key={data.semester?.zxjxjhh + ':' + generation} training={training} data={data} access={access}

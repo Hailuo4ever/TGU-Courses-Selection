@@ -1,5 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { CalendarClock, Check, Pin, PinOff, Search, X } from 'lucide-react'
+import { CalendarClockRegular } from '@fluentui/react-icons/headless/svg/calendar-clock'
+import { CheckmarkRegular } from '@fluentui/react-icons/headless/svg/checkmark'
+import { DismissRegular } from '@fluentui/react-icons/headless/svg/dismiss'
+import { PinOffRegular } from '@fluentui/react-icons/headless/svg/pin-off'
+import { PinRegular } from '@fluentui/react-icons/headless/svg/pin'
+import { SearchRegular } from '@fluentui/react-icons/headless/svg/search'
 import { detectConflicts } from '../../shared/conflictEngine'
 import type { StudyContext } from '../../shared/scheduleReview'
 import { pinId, sectionOptions, shortSections, type Pins, type SectionOption } from '../../shared/sectionOptions'
@@ -23,12 +28,13 @@ export function SectionPicker(props: PickerProps) {
   const { catalog, semester } = props.study
   if (catalog.status === 'ready') return <Choices {...props} />
   const message = {
-    missing: '请先连接教务账号，选择当前学期并同步课程，再查看该学期的班次。',
-    different: '本地课程库为' + semester?.zxjxjhm + '，与所选学期不一致。可在顶部切换当前学期并同步课程。',
-    unspecified: '请先从上方选择有开课数据的学期，再从左侧“未指定学期”中查找这些课程。'
+    missing: '连接教务账号，选择当前学期并同步课程。',
+    different: '本地课程库（' + semester?.zxjxjhm + '）与所选学期不一致，请切换学期并同步课程。',
+    unspecified: '先选择有开课数据的学期，再从左侧“未指定学期”查找课程。'
   }
   return <section className="panel picker-empty" role="status">
-    <CalendarClock size={28} /><h3>暂时无法匹配班次</h3><p>{message[catalog.status]}</p>
+    <div className="empty-icon"><CalendarClockRegular fontSize={30} /></div>
+    <h3>暂时无法匹配班次</h3><p>{message[catalog.status]}</p>
   </section>
 }
 
@@ -91,8 +97,8 @@ function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
 
   return <>
     <div className="panel pin-bar">
-      <strong><Pin size={15} />临时固定{pins.size > 0 && ' ' + pins.size + ' 门'}</strong>
-      {!pins.size ? <span>可固定课程或指定班次。</span>
+      <strong><PinRegular fontSize={17} />临时固定{pins.size > 0 && ' ' + pins.size + ' 门'}</strong>
+      {!pins.size ? <span>可固定整门课程或指定班次</span>
         : <>
           <div className="pin-list">
             {[...pins].map(([code, id]) => {
@@ -101,17 +107,17 @@ function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
               return <div className="pin-chip" data-pin={code} key={code}>
                 <button title={label} onClick={() => visit(code, !rows.some(row => row.kch === code))}>{label}</button>
                 <button data-action="unpin" aria-label={'解除固定' + label} onClick={() => update(code, undefined)}>
-                  <X size={14} />
+                  <DismissRegular fontSize={14} />
                 </button>
               </div>
             })}
           </div>
           <button className="text-button" data-action="clear-pins" onClick={() => onPins(new Map())}>
-            <PinOff size={14} />全部解除
+            <PinOffRegular fontSize={14} />全部解除
           </button>
         </>}
       <button data-action="generate-schedule" className={primary} onClick={() => setReview(true)}>
-        <CalendarClock size={16} />生成课表
+        <CalendarClockRegular fontSize={16} />生成课表
       </button>
     </div>
     {review && <ScheduleReview study={study} bells={bells} onClose={() => setReview(false)}
@@ -126,11 +132,11 @@ function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
           <button aria-pressed={extras} onClick={() => visit('', true)}>未指定学期 · {extra.length}</button>
         </nav>}
         <label className="study-search">
-          <Search size={15} /><input type="search" aria-label="查找待选课程" placeholder="课程名、课程号、课组"
+          <SearchRegular fontSize={18} /><input type="search" aria-label="查找待选课程" placeholder="课程名、课程号、课组"
             value={query} onChange={e => setQuery(e.target.value)} />
         </label>
         <div className="picker-count">
-          <span aria-live="polite">{list.filter(row => row.available).length} / {list.length} 门有可选班次</span>
+          <span aria-live="polite">{list.filter(row => row.available).length} / {list.length} 门可选</span>
           <label><input type="checkbox" checked={onlyAvailable}
             onChange={e => setOnlyAvailable(e.target.checked)} />仅看可选</label>
         </div>
@@ -138,7 +144,7 @@ function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
           {visible.map(row => <button key={row.kch} data-pick-course={row.kch} ref={row === active ? selected : null}
             aria-pressed={row === active} onClick={() => setChosen(row.kch)}>
             <span>
-              <b>{pins.has(row.kch) && <Pin size={13} />}{row.kcm}</b>
+              <b>{pins.has(row.kch) && <PinRegular fontSize={13} />}{row.kcm}</b>
               <small><code>{row.kch}</code> · {row.kind === '待确认' ? row.kind : row.attribute} · {row.xf} 学分{row.status === '已修读及格' && ' · 已通过'}</small>
             </span>
             <span data-available={!!row.available}>{typeof pins.get(row.kch) === 'string' ? '已固定班次' : row.label}</span>
@@ -189,13 +195,13 @@ function SectionList({ course, bells, lock, showAll, setShowAll, choose }: Secti
       </div>
       <button className={lock === undefined ? primary : secondary} data-action="pin-course"
         disabled={!available} onClick={() => choose(lock === null ? undefined : null)}>
-        {lock === null ? <PinOff size={15} /> : <Pin size={15} />}
+        {lock === null ? <PinOffRegular fontSize={15} /> : <PinRegular fontSize={15} />}
         {lock === null ? '解除固定' : lock === undefined ? '固定课程' : '放宽为任意班'}
       </button>
     </div>
     {!!group.length && <div className="picker-tools">
       <label className="study-search">
-        <Search size={15} /><input type="search" aria-label="搜索班次" placeholder="教师、班号、星期、项目"
+        <SearchRegular fontSize={18} /><input type="search" aria-label="搜索班次" placeholder="教师、班号、星期、项目"
           value={query} onChange={e => setQuery(e.target.value)} />
       </label>
       <label><input type="checkbox" data-action="show-unavailable" checked={showAll}
@@ -204,9 +210,9 @@ function SectionList({ course, bells, lock, showAll, setShowAll, choose }: Secti
     <div className="section-list" ref={list}>
       {!visible.length && <div className="study-blank" role="status">
         {!group.length ? course.nearName
-          ? '本学期有相似名称的课程，但课程号不同。请向教务核实能否替代。'
-          : '本学期的课程库中未查到这门课的教学班，请核对开课通知和同步时间。'
-          : !showAll && !available ? <>{blocked ? '没有能与所有固定课程同时排下的班次。' : '教务尚未公布完整上课时间。'}
+          ? '有相近课程，但课程号不同。请向教务核实能否替代。'
+          : '未查到本学期班次，请核对开课通知和同步时间。'
+          : !showAll && !available ? <>{blocked ? '暂无与固定课程兼容的班次。' : '教务尚未公布完整上课时间。'}
             <button className="text-button" onClick={() => setShowAll(true)}>查看全部班次</button></>
           : '没有匹配的班次，请调整搜索或显示条件。'}
       </div>}
@@ -222,7 +228,7 @@ function SectionList({ course, bells, lock, showAll, setShowAll, choose }: Secti
             <b>{s.kcm !== kcm && <>{s.kcm} · </>}{s.teachers_norm || '教师待定'}
               {s.kch !== kch && <code> {s.kch}</code>}</b>
             <button data-action="pin-section" disabled={!enabled} onClick={() => choose(fixed ? undefined : id)}>
-              {fixed && <Check size={14} />}
+              {fixed && <CheckmarkRegular fontSize={14} />}
               {!enabled ? option.state === 'blocked' ? '时间冲突' : '时间待定'
                 : fixed ? '已固定 · 解除' : typeof lock === 'string' ? '换到此班' : '固定此班'}
             </button>
@@ -237,7 +243,7 @@ function SectionList({ course, bells, lock, showAll, setShowAll, choose }: Secti
         </article>
       })}
     </div>
-    <footer>可选班次与固定课时间兼容，资格和余量以教务为准。临时固定不修改已存课表。</footer>
+    <footer>临时固定不修改已存课表。选课资格和余量以教务为准。</footer>
   </section>
 }
 

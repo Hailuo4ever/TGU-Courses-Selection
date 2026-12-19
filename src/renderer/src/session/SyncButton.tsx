@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { LoaderCircle, RefreshCw } from 'lucide-react'
+import { ArrowSyncRegular } from '@fluentui/react-icons/headless/svg/arrow-sync'
+import { SpinnerIosRegular } from '@fluentui/react-icons/headless/svg/spinner-ios'
 import type { SemesterOption, SyncProgress, TrainingPlan } from '../../../shared/types'
 import { Dialog, primary, secondary } from './Dialog'
 import { observeSync, phaseLabel, progressPercent, sessionIssue } from './sync'
@@ -34,25 +35,24 @@ export function SemesterPicker({ options, cachedTerm, currentTerm, hasPlan, onDi
         event.preventDefault()
         if (term) onConfirm(term)
       }}>
-        <select name="currentTerm" aria-label="当前学期" required autoFocus
-          className="h-10 w-full rounded-lg border border-(--control-edge) bg-white px-3"
+        <select name="currentTerm" aria-label="当前学期" required autoFocus className="dialog-field"
           value={term} onChange={event => setTerm(event.target.value)}>
           <option value="" disabled>请选择学期</option>
           {options.map(option => <option key={option.zxjxjhh} value={option.zxjxjhh}>
             {option.zxjxjhm || option.zxjxjhh}{option.zxjxjhh === cachedTerm ? '（已同步）' : ''}
           </option>)}
         </select>
-        <p className="mt-3 text-[13px] leading-6 text-(color:--body)">
-          {hasPlan ? '使用已打开的培养方案，' : '确认后将读取个人培养方案，'}列出所选学期开设的方案内课程。
-          {term && !cached && cachedTerm && '同步会替换本地课程库，已保存的课表会保留。'}
-        </p>
-        <div className="mt-5 flex justify-end gap-2.5">
+        {!hasPlan && <p className="mt-3 text-[13px] text-(color:--body)">确认后将读取个人培养方案。</p>}
+        {term && !cached && cachedTerm && <p className="dialog-alert" role="status">
+          同步将替换本地课程库，已保存的课表会保留。
+        </p>}
+        <div className="dialog-actions">
           <button type="button" className={secondary} onClick={onDismiss}>取消</button>
           <button type="submit" className={primary} data-action="confirm-term" disabled={!term}>
-            {term && !cached ? '确认并同步课程' : '确认'}
+            {term && !cached ? '确认并同步' : '确认'}
           </button>
         </div>
-      </form> : <p role="alert">教务系统没有返回可选学期，请稍后重新检测当前会话。</p>}
+      </form> : <p role="alert" className="dialog-alert">暂无可选学期，请重新检测当前会话。</p>}
     </Dialog>
   )
 }
@@ -134,19 +134,19 @@ export function SyncButton({
     <>
       {currentTerm && <button className={primary} data-action="sync" title={syncTitle} onClick={() => sync(currentTerm, 'refresh')}
         disabled={disabled || !!progress || readingPlan}>
-        <RefreshCw size={15} />同步课程
+        <ArrowSyncRegular fontSize={17} />同步课程
       </button>}
       {options && !readingPlan && !progress && !issue && <SemesterPicker options={options}
         cachedTerm={cachedTerm} currentTerm={currentTerm} hasPlan={hasPlan} onDismiss={onDismiss}
         onConfirm={term => sync(term, 'choose')} />}
       {readingPlan && <Dialog title="读取个人培养方案">
         <div className="flex items-center gap-2">
-          <LoaderCircle className="animate-spin" size={16} /><span role="status">正在获取方案内课程…</span>
+          <SpinnerIosRegular className="animate-spin" fontSize={16} /><span role="status">正在获取方案内课程…</span>
           <button className={secondary + ' ml-auto'} onClick={cancel} disabled={cancelling}>
             {cancelling ? '正在取消…' : '取消'}
           </button>
         </div>
-        {cancelError && <p role="alert" className="mt-2 text-red-700">{cancelError}</p>}
+        {cancelError && <p role="alert" className="dialog-alert">{cancelError}</p>}
       </Dialog>}
       {progress && (
         <Dialog title="同步学期课程">
@@ -154,26 +154,26 @@ export function SyncButton({
             <span role="status">{phaseLabel[progress.phase]}</span>
             <span className="text-(color:--brand) tabular-nums">{percent}%</span>
           </div>
-          <progress aria-label="同步进度" value={percent ?? 0} max={100}
-            className="block h-2 w-full appearance-none overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-(--mint) [&::-webkit-progress-value]:bg-(--brand)" />
-          <div className="mt-3 flex justify-between text-[13px] text-(color:--muted) tabular-nums">
-            <span>排课明细 {progress.completed} / {progress.total || '—'}</span>
-            <span>已耗时 {elapsedTime(Math.max(progress.elapsedMs, elapsed))}</span>
+          <progress aria-label="同步进度" value={percent ?? 0} max={100} className="dialog-progress" />
+          <div className="mt-3 flex justify-between text-[13px] text-(color:--body) tabular-nums">
+            <span>{progress.total > 0 && <>排课明细 {progress.completed} / {progress.total}</>}</span>
+            <span>耗时 {elapsedTime(Math.max(progress.elapsedMs, elapsed))}</span>
           </div>
-          <div className="mt-5 flex items-center justify-between gap-2">
-            <p className="truncate text-[13px] text-(color:--muted)">
-              {done ? '正在刷新本地课程和方案…' : <>当前课程号 <code>{progress.currentCourse ?? '—'}</code></>}
-            </p>
+          <div className="dialog-actions">
+            {done && <p role="status" className="mr-auto text-[13px] text-(color:--muted)">正在刷新课表…</p>}
+            {!done && progress.currentCourse && <p className="mr-auto truncate text-[13px] text-(color:--muted)">
+              课程号 <code>{progress.currentCourse}</code>
+            </p>}
             {!done && <button data-action="cancel-sync" className={secondary + ' shrink-0'}
               onClick={cancel} disabled={cancelling}>{cancelling ? '正在取消…' : '取消同步'}</button>}
           </div>
-          {cancelError && <p role="alert" className="mt-2 text-red-700">{cancelError}</p>}
+          {cancelError && <p role="alert" className="dialog-alert">{cancelError}</p>}
         </Dialog>
       )}
       {issue && (
         <Dialog title={issue.code === 'SYNC_CANCELLED' ? '同步已取消' : '同步提示'} onClose={() => setIssue(null)}>
           <p role="alert" className="text-(color:--body)">{issue.message}</p>
-          <div className="mt-5 flex justify-end gap-2.5">
+          <div className="dialog-actions">
             <button className={secondary} onClick={() => setIssue(null)}>关闭</button>
             {issue.code === 'AUTH_EXPIRED' && (
               <button className={primary} onClick={() => { setIssue(null); onConnect() }}>连接教务账号</button>

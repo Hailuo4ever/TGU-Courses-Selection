@@ -2,6 +2,9 @@ import type { StudyContext } from '../../shared/scheduleReview'
 import type { CourseSection } from '../../shared/types'
 
 export const defaultColor = '#11764F'
+// DOM、打印画布使用同一套系统字库和冲突标记。缺少鸿蒙字体时可离线回退。
+export const uiFont = '"HarmonyOS Sans", "HarmonyOS Sans SC", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif'
+export const conflictPalette = { ink: '#b51231', fill: '#fff0f2', accent: '#d32b48' }
 export type CourseTone = 'required' | 'limited' | 'elective' | 'general' | 'unknown'
 
 export const courseToneLabels: Record<CourseTone, string> = {
@@ -72,13 +75,15 @@ export function createTheme(hex: string): Theme {
     mint: shade(0.083), mintHover: shade(0.129)
   }
   const courses = {
-    required: { ink: shade(0.48, 0), fill: shade(0.32), accent: shade(1) },
-    limited: { ink: shade(0.52, 0), fill: shade(0.215), accent: shade(0.8) },
+    required: { ink: shade(0.44, 0), fill: shade(0.45), accent: shade(1) },
+    limited: { ink: shade(0.48, 0), fill: shade(0.28), accent: shade(0.8) },
     elective: { ink: shade(0.56, 0), fill: shade(0.13), accent: shade(0.6) },
     general: { ink: shade(0.6, 0), fill: shade(0.065), accent: shade(0.4) },
     unknown: { ink: '#48515B', fill: '#EFF1F4', accent: '#939EAA' }
   }
   const css: Record<string, string> = {
+    '--ui-font': uiFont, '--red': conflictPalette.ink,
+    '--danger-bg': conflictPalette.fill, '--conflict-edge': conflictPalette.accent,
     '--brand': theme.brand, '--brand-deep': theme.brandDeep,
     '--ink': theme.ink, '--body': theme.body, '--muted': theme.muted,
     '--edge': theme.edge, '--control-edge': shade(0.095, 233), '--scrollbar': shade(0.125, 213),

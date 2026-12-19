@@ -1,5 +1,9 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import { Check, ChevronDown, RotateCcw, Search, SlidersHorizontal } from 'lucide-react'
+import { ArrowCounterclockwiseRegular } from '@fluentui/react-icons/headless/svg/arrow-counterclockwise'
+import { CheckmarkRegular } from '@fluentui/react-icons/headless/svg/checkmark'
+import { ChevronDownRegular } from '@fluentui/react-icons/headless/svg/chevron-down'
+import { FilterRegular } from '@fluentui/react-icons/headless/svg/filter'
+import { SearchRegular } from '@fluentui/react-icons/headless/svg/search'
 import type { BellPeriod, CourseFilters, DictionaryEntry } from '../../shared/types'
 import { campuses, weekdays } from './workspace'
 
@@ -53,7 +57,7 @@ function DepartmentSelect({ options, value, onChange }: DepartmentProps) {
           value={query ?? current} placeholder="输入院系或代码"
           onFocus={() => edit('')} onClick={() => { if (!open) edit('') }}
           onChange={e => edit(e.target.value)} onBlur={() => setQuery(null)} onKeyDown={handleKey} />
-        <ChevronDown size={15} />
+        <ChevronDownRegular fontSize={15} />
       </div>
       {open && (
         <ul ref={list} className="dept-list" id={id + '-list'} role="listbox" aria-label="开课院系">
@@ -64,7 +68,7 @@ function DepartmentSelect({ options, value, onChange }: DepartmentProps) {
               onMouseMove={() => setActive(i)}>
               {entry.label}
               {entry.code && <small>{entry.code}</small>}
-              {entry.code === value && <Check size={14} />}
+              {entry.code === value && <CheckmarkRegular fontSize={14} />}
             </li>
           ))}
           {!visible.length && <li role="presentation">未找到院系</li>}
@@ -113,7 +117,7 @@ export function Filters({ filters, dictionaries, bells, setFilters }: FiltersPro
             <option value="">全部</option>
             {options.map(o => <option key={o.code} value={o.code} title={o.hint}>{o.label}</option>)}
           </select>
-          <ChevronDown size={15} />
+          <ChevronDownRegular fontSize={15} />
         </span>
       </label>
     )
@@ -121,24 +125,22 @@ export function Filters({ filters, dictionaries, bells, setFilters }: FiltersPro
 
   return (
     <section className="filters" aria-label="课程检索">
-      <div className="control quick-search">
-        <Search className="prefix" size={16} />
-        <input type="search" name="keyword" aria-label="搜索课程名、课程号或教师"
-          placeholder="搜索课程名、课程号或教师" value={filters.keyword ?? ''}
-          onChange={event => update({ keyword: event.target.value })} />
-      </div>
       <div className="filter-heading">
-        <button className="fold-button" data-action="filters" aria-expanded={expanded} aria-controls="conditions"
+        <div className="control quick-search">
+          <SearchRegular className="prefix" fontSize={18} />
+          <input type="search" name="keyword" aria-label="搜索课程名、课程号或教师"
+            placeholder="课程名、课程号或教师" value={filters.keyword ?? ''}
+            onChange={event => update({ keyword: event.target.value })} />
+        </div>
+        <button className="fold-button" data-action="filters" title="更多筛选" aria-label={
+          activeCount ? `更多筛选，已启用 ${activeCount} 项` : '更多筛选'
+        } aria-expanded={expanded} aria-controls="conditions"
           onClick={() => setExpanded(!expanded)}>
-          <SlidersHorizontal size={14} />更多筛选{activeCount > 0 && <b>{activeCount}</b>}
+          <FilterRegular fontSize={17} />{activeCount > 0 && <b>{activeCount}</b>}
         </button>
-        <label className="conflict-switch">
-          <input type="checkbox" role="switch" name="noHardConflict" checked={!!filters.noHardConflict}
-            onChange={e => update({ noHardConflict: e.target.checked })} />
-          仅看无冲突
-        </label>
-        <button className="text-button ml-auto" data-action="reset" title="重置全部筛选条件"
-          onClick={() => setFilters({})}><RotateCcw size={13} />重置</button>
+        {(expanded || activeCount > 0 || filters.keyword || filters.noHardConflict) &&
+          <button className="filter-reset" data-action="reset" title="重置全部筛选条件"
+            aria-label="重置全部筛选条件" onClick={() => setFilters({})}><ArrowCounterclockwiseRegular fontSize={16} /></button>}
       </div>
       <div id="conditions" hidden={!expanded}>
         {search('kcm', '课程名', '输入名称')}

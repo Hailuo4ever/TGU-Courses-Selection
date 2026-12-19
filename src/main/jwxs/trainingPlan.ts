@@ -57,6 +57,19 @@ function parseGroup(node: Record<string, unknown>, label: string): TrainingGroup
   }
 }
 
+function courseStatus(score: string, icon: string[]): TrainingCourse['status'] {
+  // 先检查成绩栏。课组完成、课程图标、学分和考试日期都不能证明已修读。
+  if (!score || /^(?:[-—–]+|暂无成绩|未录入|未出分|null)$/i.test(score)) return '尚未修读'
+  if (/^\d+(?:\.\d+)?$/.test(score)) return Number(score) >= 60 ? '已修读及格' : '已修读未及格'
+  if (/^(?:优|优秀|良|良好|中|中等|及格|合格|通过)$/.test(score)) return '已修读及格'
+  if (/^(?:不及格|不合格|未通过|不通过)$/.test(score)) return '已修读未及格'
+
+  // 存在其他计分制的成绩时，仅用教务的及格标记补充判定。
+  if (icon.includes('fa-smile-o')) return '已修读及格'
+  if (icon.includes('fa-frown-o')) return '已修读未及格'
+  return null
+}
+
 function parseCourse(node: Record<string, unknown>, label: string, icon: string[]): TrainingCourse {
   // 形如 [课程号]课程名[学分,学期](属性,成绩(日期))，未修课通常没有括号后缀。
   const match = /^\[([^\]]+)\](.+)\[([\d.]+)学分(?:[,，]([^\]]+))?\](.*)$/.exec(label)
@@ -64,12 +77,11 @@ function parseCourse(node: Record<string, unknown>, label: string, icon: string[
   const [, code, name, credits, term, suffix] = match
   const kch = required(code)
   if (node.flagId && node.flagId !== kch) invalid()
-  const attribute = /^[(（]\s*([\p{Script=Han}]+)\s*[,，)）]/u.exec(suffix.trim())?.[1]
+  const details = /^[(（]\s*([\p{Script=Han}]*)\s*(?:[,，]([^,，()（）]*)|[)）])/u.exec(suffix.trim())
   return {
     groupId: required(node.pId), kch, kcm: required(name), xf: nonNegative(credits),
-    termName: term?.trim() || null, attribute: attribute ?? null,
-    status: icon.includes('fa-smile-o') ? '已修读及格' : icon.includes('fa-frown-o') ? '已修读未及格'
-      : icon.includes('fa-meh-o') ? '尚未修读' : null
+    termName: term?.trim() || null, attribute: details?.[1] || null,
+    status: courseStatus(details?.[2]?.trim() ?? '', icon)
   }
 }
 

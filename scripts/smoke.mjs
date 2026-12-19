@@ -218,7 +218,7 @@ async function checkSession(win, { store, origin, index }) {
       document.querySelector('dialog').innerText.includes('JSESSIONID'), 'Cookie 提示')
     document.querySelector('dialog input').value = 'Cookie: JSESSIONID=valid'
     document.querySelector('[data-action="login-cookie"]').click()
-    await waitFor(() => document.querySelector('[data-connected="true"]')?.innerText.includes('教务已连接') &&
+    await waitFor(() => document.querySelector('[data-connected="true"]')?.getAttribute('aria-label') === '教务已连接' &&
       document.querySelector('dialog select[name="currentTerm"]'), '登录后选择当前学期')
     const term = document.querySelector('dialog select[name="currentTerm"]')
     if (term.value !== '' || !document.querySelector('[data-action="confirm-term"]').disabled) {
@@ -393,6 +393,11 @@ async function exerciseWorkbench(waitFor, total) {
   fill('kxh', '04')
   await waitFor(() => count(1) && find(card(first)) && !find(card(other)), '课序号筛选')
   const text = find(card(first)).innerText
+  const periods = Array.from(find(card(first)).querySelectorAll('.schedule-line > span:not(.sr-only)'),
+    node => node.innerText.trim())
+  if (periods.join('/') !== '周一 3–4 节/周三 5–6 节') {
+    throw new Error('课程卡需要展示合并后的星期与节次 ' + periods.join('/'))
+  }
   if (!['高级语言程序设计', '11610123', '04', '3 学分', '10:20–12:00', '14:00–15:40', 'B405', 'C119', 'B407']
     .every(value => text.includes(value)) ||
     /第[^\n]*节|已选人数|查看详情|考试|计算机科学与技术学院|专业课/.test(text)) {
@@ -675,6 +680,14 @@ async function checkDiagnostics(page) {
     '课表块详情包含所有相关诊断')
   })
   await captureWorkbench(page, 'smoke-details')
+  const detail = await page.executeJavaScript(`(() => {
+    const dialog = document.querySelector('dialog.plan-detail')
+    const anchor = document.querySelector('[data-detail-open="true"]')
+    const box = dialog.getBoundingClientRect()
+    return !!anchor && box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight &&
+      box.left > anchor.getBoundingClientRect().right
+  })()`)
+  assert.ok(detail, '详情应在课块旁打开，不遮盖选中课程或超出窗口')
   page.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
   page.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
   await runInPage(page, async waitFor => {
@@ -725,6 +738,29 @@ function plannerControls(waitFor) {
 
 function runInPlanner(page, step, ...args) {
   return page.executeJavaScript('(' + step + ')((' + plannerControls + ')(' + waitFor + '), ...' + JSON.stringify(args) + ')')
+}
+
+async function checkCompactToolbar(page) {
+  await runInPlanner(page, async ({ find, click, week, hours, waitFor }) => {
+    const stats = find('.plan-stats')
+    if (!stats.offsetWidth || !getComputedStyle(stats).fontFamily.includes('HarmonyOS Sans')) {
+      throw new Error('统计按钮或界面字体未生效')
+    }
+    stats.click()
+    await waitFor(() => find('.stats-popover:popover-open')?.innerText.includes('周学时 ' + hours() + ' 节'),
+      '学期统计详情')
+    stats.click()
+    click('week-mode')
+    await waitFor(() => week() && !find('.stats-popover:popover-open'), '窄窗口切换周课表')
+    const toolbar = find('.plan-tools')
+    if (toolbar.scrollWidth > toolbar.clientWidth + 1) throw new Error('最小窗口周课表工具栏溢出')
+    stats.click()
+    await waitFor(() => find('.stats-popover:popover-open')?.innerText.includes('第 1 周 ' + hours() + ' 节'),
+      '单周统计详情')
+    stats.click()
+    click('semester-mode')
+    await waitFor(() => !week(), '恢复学期课表')
+  })
 }
 
 async function checkAppearance(page) {
@@ -1202,8 +1238,8 @@ async function checkSchedule(page, offline, original) {
   const generated = after.find(row => row.plan.id === created)
   assert.deepEqual(generated.items.map(item => item.kch + '-' + item.kxh).sort(), [language, '11610503-02'])
 
-  await runInPlanner(page, async ({ waitFor, find, click, select, plans, hours }, original) => {
-    click('audit-schedule')
+  await runInPlanner(page, async ({ waitFor, find, click, select, plans, hours, dialog }, original) => {
+    await dialog('manage-plans', 'audit-schedule')
     await waitFor(() => find('dialog [data-required-missing="11210010"]') &&
       !find('dialog [data-required-missing="11610123"], dialog [data-required-missing="11610503"]'),
     '按已保存的方案核对漏选必修')
@@ -1263,6 +1299,7 @@ async function checkWorkbench(win, offline) {
   await captureGrid(page, false)
   win.setSize(1024, 680)
   await captureGrid(page, true)
+  await checkCompactToolbar(page)
   console.log('7x10 grid, split rooms, odd/even lanes, red conflict borders and 1024x680 layout passed')
 
   win.setSize(1360, 860)

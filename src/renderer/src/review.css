@@ -5,106 +5,100 @@ dialog[open]:has(.schedule-review) {
   height: min(94vh, 980px);
   max-width: 96vw;
   max-height: 94vh;
-  padding: 18px 22px;
+  padding: 20px 22px;
   overflow: hidden;
+  background: #f6f8fa;
 }
-dialog:has(.schedule-review) > div:first-child { margin-bottom: 10px; gap: 10px; }
+dialog:has(.schedule-review) .dialog-heading { margin-bottom: 14px; }
 dialog:has(.schedule-review) h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .schedule-review, .review-preview { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
-.schedule-review { gap: 12px; font-size: 13px; color: var(--body); }
-.review-toolbar, .review-toggle, .review-toolbar label, .schedule-review footer,
-.schedule-review footer label, .review-audit header, .review-audit h4, .review-credits div,
+.schedule-review { gap: 16px; color: var(--body); }
+.review-toolbar, .review-toolbar label, .schedule-review footer, .schedule-review footer label,
+.review-audit header, .review-audit header span, .review-audit h4, .review-credits div,
 .review-gaps > div, .review-gaps button { display: flex; align-items: center; gap: 7px; }
-.review-toolbar { gap: 16px; }
+.review-toolbar { gap: 16px; flex: none; }
 .review-toolbar > div { margin-right: auto; }
-.review-toggle { padding: 6px 9px; border-radius: 6px; color: var(--brand-deep); font-weight: 500; }
-.review-toggle:hover { background: var(--mint); }
 .review-toolbar > div[hidden] + .review-toggle { margin-right: auto; }
-.review-toolbar > span { color: var(--muted); font-size: 12px; }
-.review-toolbar label { color: var(--brand-deep); font-weight: 600; cursor: pointer; }
-.review-toolbar input { accent-color: var(--brand); width: 16px; height: 16px; }
+.review-toolbar > span { color: var(--muted); }
+.review-toolbar label { color: var(--ink); cursor: pointer; }
+.review-toolbar input { width: 16px; height: 16px; }
 .review-body {
   min-height: 0;
   flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(288px, 25vw, 350px);
   grid-template-rows: minmax(0, 1fr);
-  gap: 12px;
+  gap: 16px;
 }
-.review-preview, .review-audit {
-  border: 1px solid var(--edge);
-  background: white;
-  border-radius: 9px;
-  overflow: hidden;
-}
-.review-preview { --clock-width: 78px; --line: var(--edge); }
+.review-preview { --clock-width: 88px; overflow: hidden; }
 .review-preview .timetable-scroll { border-top: none; }
 .review-blank { margin: auto; display: grid; justify-items: center; gap: 10px; color: var(--muted); }
-.review-blank strong { color: var(--ink); font-size: 16px; }
-.review-audit, .review-table { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
-.review-audit { padding: 16px; overflow-wrap: anywhere; }
+.review-blank svg { color: var(--brand); }
+.review-blank strong { color: var(--ink); font-size: 17px; font-weight: 600; }
+.review-audit { padding: 18px; overflow-wrap: anywhere; }
 .review-audit header, .review-credits div, .review-gaps > div { justify-content: space-between; }
-.review-audit h3 { font-size: 16px; font-weight: 700; color: var(--ink); }
-.review-audit header span { padding: 3px 7px; color: var(--brand); font-size: 12px; background: var(--mint); border-radius: 6px; }
-.review-audit header span[data-risk=true] { color: var(--warning); background: var(--warning-bg); }
-.review-stats { display: flex; margin-block: 12px; padding: 9px 0; font-size: 12px; border-radius: 6px; background: var(--soft); }
-.review-stats > div { flex: 1; padding-left: 12px; }
+.review-audit h3 { font-size: 17px; font-weight: 600; color: var(--ink); }
+.review-audit header span { gap: 4px; padding: 3px 8px; color: var(--brand); font-size: 13px; background: var(--mint); border-radius: 5px; }
+.review-audit header span[data-risk=unknown] { color: var(--warning); background: var(--warning-bg); }
+.review-audit header span[data-risk=conflict] { color: var(--red); background: var(--danger-bg); }
+.review-stats { display: flex; margin-block: 16px; padding: 12px 0; border-radius: 7px; background: var(--tint); }
+.review-stats > div { flex: 1; padding-left: 14px; }
 .review-stats > div + div { border-left: 1px solid var(--control-edge); }
-.review-stats strong { display: block; margin-top: 2px; color: var(--brand-deep); font-size: 19px; }
-.review-stats small { font-size: 12px; font-weight: 500; }
-.review-audit h4 { font-size: 14px; color: var(--ink); font-weight: 650; margin-bottom: 9px; }
+.review-stats strong { display: block; margin-top: 2px; color: var(--brand-deep); font-size: 21px; font-weight: 600; }
+.review-stats small { font-size: 13px; font-weight: 500; }
+.review-audit h4 { font-size: 15px; color: var(--ink); font-weight: 600; margin-bottom: 9px; }
 .review-audit .review-shortfall { color: var(--warning); }
 .review-gaps, .review-issues, .review-unknown {
-  margin-top: 10px;
-  padding: 11px 12px;
+  margin-top: 12px;
+  padding: 12px;
   background: var(--warning-bg);
   color: var(--warning);
-  border-radius: 8px;
+  border-radius: 7px;
 }
 .review-gaps h4, .review-issues h4 { color: inherit; }
-.review-gaps > div { flex-wrap: wrap; gap: 2px 8px; }
-.review-gaps button, .review-gaps > div span { font-size: 12px; gap: 1px; }
+.review-gaps > div { flex-wrap: wrap; gap: 3px 8px; }
+.review-gaps button, .review-gaps > div span { font-size: 13px; gap: 1px; }
 .review-gaps button:hover { text-decoration: underline; }
-.review-gaps small { margin-top: 5px; font-size: 12px; }
-.review-unknown p { padding-top: 6px; margin-top: 6px; border-top: 1px solid color-mix(in srgb, var(--warning) 18%, transparent); }
-.review-unknown summary { font-weight: 600; }
-.review-gaps > div + div, .review-issues p + p { margin-top: 7px; padding-top: 7px; border-top: 1px solid color-mix(in srgb, var(--warning) 18%, transparent); }
-.review-issues p, .review-unknown { font-size: 12px; line-height: 1.65; white-space: pre-line; }
-.review-unknown summary { cursor: pointer; }
-.review-credits { border-top: 1px solid var(--edge); margin-top: 15px; padding-top: 13px; }
-.review-credits div + div, .review-credits p { margin-top: 6px; }
+.review-gaps small { margin-top: 5px; font-size: 13px; }
+.review-unknown summary { cursor: pointer; font-weight: 600; }
+.review-gaps > div + div, .review-issues p + p, .review-unknown p {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--warning) 18%, transparent);
+}
+.review-issues p, .review-unknown { font-size: 13px; line-height: 1.6; white-space: pre-line; }
+.review-credits { border-top: 1px solid var(--edge); margin-top: 16px; padding-top: 16px; }
+.review-credits div + div, .review-credits p { margin-top: 9px; }
 .review-credits b { font-weight: 600; color: var(--ink); }
-.review-audit > p { color: var(--muted); line-height: 1.65; font-size: 12px; }
-.review-audit > p { margin-top: 14px; }
-.review-credits p { font-size: 12px; color: var(--brand); }
-.review-audit .credit-groups { border-top: 1px solid var(--edge); padding-top: 12px; }
+.review-audit > p { color: var(--muted); line-height: 1.6; font-size: 13px; margin-top: 14px; }
+.review-credits p { font-size: 13px; color: var(--brand); }
 .review-table table { text-align: left; width: 100%; table-layout: fixed; }
-.review-table th, .review-table td { padding: 11px 13px; overflow-wrap: anywhere; border-bottom: 1px solid var(--edge); }
-.review-table thead th { position: sticky; top: 0; background: var(--soft); color: var(--muted); font-size: 12px; font-weight: 500; }
+.review-table th, .review-table td { padding: 14px; overflow-wrap: anywhere; border-bottom: 1px solid var(--edge); }
+.review-table thead th { position: sticky; top: 0; background: #f7f9fa; color: var(--body); font-weight: 500; }
 .review-table th:first-child { width: 30%; }
-.review-table th:nth-child(3) { width: 62px; }
-.review-table th:last-child { width: 95px; }
-.review-table tbody th { color: var(--ink); font-weight: 600; }
-.review-table tr[data-active=true] { background: var(--mint); }
-.review-table small, .review-table code { display: block; margin-top: 2px; font-weight: 400; color: var(--muted); font-size: 12px; }
-.review-table td div + div { margin-top: 7px; }
-.review-table button { display: block; color: var(--brand); margin-top: 4px; }
+.review-table th:nth-child(3) { width: 68px; }
+.review-table th:last-child { width: 104px; }
+.review-table tbody th { color: var(--ink); font-weight: 600; font-size: 15px; }
+.review-table tbody tr:hover { background: var(--soft); }
+.review-table tbody tr[data-active=true] { background: var(--mint); box-shadow: inset 3px 0 var(--brand); }
+.review-table small, .review-table code { display: block; margin-top: 3px; font-weight: 400; color: var(--muted); font-size: 13px; }
+.review-table td div + div { margin-top: 8px; }
+.review-table button { display: block; color: var(--brand); margin-top: 5px; font-weight: 500; }
 .review-table button:hover { text-decoration: underline; }
 .schedule-review footer { gap: 12px; flex: none; }
-.schedule-review footer span { margin-right: auto; color: var(--muted); font-size: 12px; }
+.schedule-review footer span { margin-right: auto; color: var(--muted); font-size: 13px; }
 .schedule-review footer span[role=alert] { color: var(--red); }
 .schedule-review footer label, .schedule-review footer button { flex: none; }
-.schedule-review footer input {
-  width: clamp(180px, 17vw, 280px);
-  border: 1px solid var(--control-edge);
-  border-radius: 7px;
-  padding: 7px 12px;
-  background: white;
-}
+.schedule-review footer input { width: clamp(204px, 18vw, 280px); }
 @media (max-width: 1150px), (max-height: 740px) {
-  dialog[open]:has(.schedule-review) { padding: 14px 16px; }
-  .schedule-review, .review-body { gap: 10px; }
+  dialog[open]:has(.schedule-review) { padding: 12px 16px; }
+  dialog:has(.schedule-review) .dialog-heading { margin-bottom: 9px; }
+  .schedule-review, .review-body, .review-toolbar { gap: 10px; }
   .review-audit { padding: 12px; }
-  .review-preview { --clock-width: 70px; }
+  .review-preview { --clock-width: 76px; }
+  .review-stats { margin-block: 12px; padding-block: 8px; }
+  .review-stats strong { font-size: 19px; }
   .review-table th, .review-table td { padding: 8px; }
+  .review-table th:nth-child(3) { width: 54px; }
+  .review-table th:last-child { width: 84px; }
 }

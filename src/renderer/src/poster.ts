@@ -1,17 +1,15 @@
 import type { BellPeriod, Plan, Semester } from '../../shared/types'
 import type { StudyContext } from '../../shared/scheduleReview'
-import { courseTone, createTheme, defaultColor, type Theme } from './theme'
+import { conflictPalette as conflict, courseTone, createTheme, defaultColor, uiFont, type Theme } from './theme'
 import { blockTeachers, compactSegments, layoutTimetable } from './timetable'
 import { weekdays, type PlanSummary } from './workspace'
 
 // 保持与工作台的课程色、时间冲突色一致。画布不读取 DOM 或加载外部图片。
-const conflict = { ink: '#ad2139', fill: '#fff0f2', accent: '#de3c4f' }
 const scale = 2
 const margin = 36
 const axis = 132
 const dayHeader = 48
-const font = (size: number, weight = 400) =>
-  `${weight} ${size}px "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif`
+const font = (size: number, weight = 400) => `${weight} ${size}px ${uiFont}`
 
 // 用最终字体的实际字宽排版。长名称、分段换教室和收纳区都可以撑高画布。
 function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, face: string) {
@@ -52,7 +50,7 @@ function measurePoster(ctx: CanvasRenderingContext2D, plan: Plan, summary: PlanS
     const laneWidth = (columns[day] - columns[day - 1]) / laneCount
     const x = columns[day - 1] + laneWidth * lane + 4
     const contentWidth = laneWidth - 34
-    const name = wrap(ctx, course.kcm, contentWidth, font(18, 700))
+    const name = wrap(ctx, course.kcm, contentWidth, font(18, 600))
     const segments = compactSegments(slots)
     const teachers = blockTeachers(course, slots)
     const lines = summary.activeWeek === null
@@ -160,8 +158,13 @@ export async function renderPoster(semester: Semester, plan: Plan, bells: BellPe
     rect(x, y, w, h, fill, 10)
     rect(x, y + 6, 4, h - 12, accent, 2)
     let lineY = y + (h - card.contentHeight) / 2
+    ctx.font = font(18, 600)
+    ctx.textAlign = 'left'
+    ctx.lineWidth = 0.25
+    ctx.fillStyle = ctx.strokeStyle = color
     for (const line of card.name) {
-      text(line, x + 14, lineY + 12, font(18, 700), color)
+      ctx.strokeText(line, x + 14, lineY + 12)
+      ctx.fillText(line, x + 14, lineY + 12)
       lineY += 25
     }
     lineY += 6

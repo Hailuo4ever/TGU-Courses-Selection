@@ -1,29 +1,26 @@
-.section-link { color: var(--brand); margin-left: 9px; font: 500 12px "Microsoft YaHei UI", sans-serif; }
-.section-link:hover { text-decoration: underline; }
-.picker-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--muted); }
+.picker-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--body); }
 .pin-bar, .pin-bar strong, .pin-list, .pin-chip, .pin-chip button, .picker-index nav, .picker-count,
 .picker-courses button, .picker-heading, .picker-tools, .picker-grid label, .section-list header,
 .section-list header button, .section-time span { display: flex; align-items: center; }
 .pin-bar {
   flex: none;
-  padding: 8px 14px;
-  gap: 14px;
-  font-size: 13px;
-  color: var(--muted);
-  min-height: 48px;
+  padding: 12px var(--study-pad);
+  gap: 16px;
+  color: var(--body);
 }
-.pin-bar > span { flex: 1; }
-.pin-bar strong { gap: 7px; color: var(--brand-deep); font-size: 14px; }
+.pin-bar > span { flex: 1; color: var(--muted); }
+.pin-bar strong { gap: 8px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.pin-bar strong svg { color: var(--brand); }
 .pin-bar strong, .pin-bar > button, .picker-heading button { flex: none; }
-.pin-list { flex: 1; min-width: 0; gap: 7px; flex-wrap: wrap; max-height: 68px; overflow: auto; scrollbar-width: thin; }
+.pin-list { flex: 1; min-width: 0; gap: 7px; flex-wrap: wrap; max-height: 71px; overflow: auto; scrollbar-width: thin; }
 .pin-chip {
   background: var(--mint);
   border: 1px solid var(--mint-border);
-  border-radius: 7px;
+  border-radius: 6px;
   color: var(--brand-deep);
   max-width: 100%;
 }
-.pin-chip button { padding: 4px 8px; border-radius: 6px; height: 26px; }
+.pin-chip button { padding: 4px 8px; border-radius: 5px; height: 30px; }
 .pin-chip button:first-child {
   display: block;
   padding-right: 3px;
@@ -33,108 +30,116 @@
   max-width: 260px;
 }
 .pin-chip button:hover { background: var(--mint-hover); }
+.pin-chip button:focus-visible { outline-offset: -2px; }
 .picker-grid {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: clamp(310px, 30vw, 420px) minmax(0, 1fr);
+  grid-template-columns: clamp(310px, 29vw, 420px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  gap: var(--gap);
-  font-size: 13px;
+  gap: var(--study-gap);
   color: var(--body);
 }
 .picker-index, .picker-detail { display: flex; flex-direction: column; overflow: hidden; }
-.picker-index nav { gap: 6px; padding: 14px 14px 12px; }
-.picker-index nav button { padding: 7px 0; flex: 1; border-radius: 7px; font-weight: 600; }
-.picker-index nav button:hover { color: var(--brand); background: var(--soft); }
-.picker-index nav button[aria-pressed=true] {
-  color: var(--brand-deep);
-  background: var(--mint);
-}
-.picker-index .study-search { margin: 0 14px; flex: none; }
-.picker-index .study-search:first-child { margin-top: 13px; }
-.picker-grid input[type=search] { flex: 1; }
-.picker-count { padding: 12px 16px; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--edge); }
+.picker-index nav { padding-inline: var(--study-pad); height: 44px; gap: 16px; margin: 4px 0 14px; flex: none; }
+.picker-index nav button { justify-content: center; flex: 1; font-size: 14px; }
+.picker-index .study-search { margin: 0 var(--study-pad); flex: none; }
+.picker-index .study-search:first-child { margin-top: var(--study-pad); }
+.picker-count { padding: 14px var(--study-pad); font-size: 14px; border-bottom: 1px solid var(--edge); }
 .picker-count, .picker-heading, .picker-tools { justify-content: space-between; gap: 10px; }
-.picker-grid label { gap: 6px; }
-.picker-grid label:has(input[type=checkbox]) { cursor: pointer; flex: none; }
-.picker-grid input[type=checkbox] { width: 14px; height: 14px; accent-color: var(--brand); }
-.picker-courses, .section-list { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; flex: 1; }
+.picker-grid label:has(input[type=checkbox]) { cursor: pointer; flex: none; gap: 7px; }
+.picker-courses, .section-list { flex: 1; }
 .picker-courses { scroll-padding-block: 12%; }
 .picker-courses button {
+  position: relative;
   justify-content: space-between;
   width: 100%;
-  padding: 10px 16px;
+  padding: 15px var(--study-pad);
   text-align: left;
   border-bottom: 1px solid var(--edge);
   gap: 8px;
 }
-.picker-courses button:hover { background: var(--soft); }
-.picker-courses button[aria-pressed=true] {
-  background: var(--mint);
-  box-shadow: inset 2px 0 var(--brand);
+.picker-courses button:hover, .section-list article:hover { background: var(--soft); }
+.picker-courses button[aria-pressed=true], .section-list article[data-fixed=true] {
+  background: linear-gradient(90deg, var(--mint), var(--tint));
 }
-.picker-courses b { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; font-size: 14px; }
+.picker-courses b { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; font-size: 15px; -webkit-text-stroke: .12px currentColor; }
 .picker-courses b svg { display: inline; color: var(--brand); margin-right: 4px; }
-.picker-courses small, .picker-heading p { font-size: 12px; display: block; margin-top: 4px; color: var(--muted); }
-.picker-courses span[data-available] { flex: none; font-size: 12px; color: var(--warning); }
-.picker-courses span[data-available=true], .picker-heading b { color: var(--brand); font-weight: 600; }
-.picker-heading { padding: 16px 20px 12px; }
-.picker-heading h3 { overflow-wrap: anywhere; }
-.picker-heading code, .section-list code { font-size: 13px; font-weight: 400; color: var(--muted); }
-.picker-heading p b, .picker-heading p span { margin-left: 10px; }
+.picker-courses small, .picker-heading p { font-size: 13px; display: block; margin-top: 5px; color: var(--muted); }
+.picker-courses span[data-available] { flex: none; font-size: 13px; color: var(--warning); }
+.picker-courses span[data-available=true], .picker-heading b { color: var(--brand); font-weight: 500; }
+.picker-heading { padding: var(--study-pad) var(--study-pad) 14px; }
+.picker-heading h3 { overflow-wrap: anywhere; -webkit-text-stroke: .12px currentColor; }
+.picker-heading code, .section-list code { font-size: 14px; font-weight: 400; color: var(--muted); -webkit-text-stroke: 0; }
+.picker-heading p { font-size: 14px; }
+.picker-heading p b, .picker-heading p span { margin-left: 12px; }
 .picker-heading p span { color: var(--warning); }
-.picker-heading code { margin-left: 4px; }
-.picker-tools { padding: 0 20px 14px; }
-.picker-tools .study-search { margin: 0; width: min(54%, 325px); }
+.picker-heading code { margin-left: 6px; }
+.picker-tools { padding: 0 var(--study-pad) var(--study-pad); }
+.picker-tools .study-search { width: min(54%, 325px); }
 .section-list { border-top: 1px solid var(--edge); }
 .section-list article {
+  position: relative;
   border-bottom: 1px solid var(--edge);
-  padding: 12px 20px;
+  padding: 15px var(--study-pad);
   overflow-wrap: anywhere;
 }
-.section-list article:hover { background: var(--soft); }
-.section-list article[data-fixed=true] {
-  background: var(--tint);
-  box-shadow: inset 2px 0 var(--brand);
-}
-.section-list header { gap: 10px; font-size: 14px; color: var(--ink); }
+.section-list header { gap: 12px; font-size: 16px; color: var(--ink); }
 .section-list header b { font-weight: 600; }
 .section-list header strong { flex: none; color: var(--brand-deep); font-weight: 600; }
 .section-list header button {
-  gap: 4px;
+  gap: 5px;
   margin-left: auto;
-  border-radius: 6px;
+  border-radius: 5px;
   padding: 5px 12px;
-  background: var(--mint);
+  background: white;
   color: var(--brand);
-  border: 1px solid var(--mint-border);
-  font-size: 13px;
-  font-weight: 600;
+  border: 1px solid var(--control-edge);
+  box-shadow: var(--control-shadow);
+  font-size: 14px;
+  font-weight: 500;
   flex: none;
 }
-.section-list header button:disabled { color: var(--warning); background: var(--warning-bg); border-color: transparent; }
-.section-list header button:enabled:hover, .section-list article[data-fixed=true] header button {
+.section-list header button:disabled {
+  color: var(--warning);
+  background: var(--warning-bg);
+  border-color: transparent;
+  box-shadow: none;
+}
+.section-list header button:enabled:hover { background: var(--mint); }
+.section-list article[data-fixed=true] header button {
   background: var(--brand);
   border-color: var(--brand);
   color: white;
 }
-.section-time { display: grid; grid-template-columns: minmax(190px, 1fr) 1fr 1.12fr; gap: 12px; margin-top: 9px; }
-.section-time span { gap: 6px; }
-.section-time small { font-size: 12px; color: var(--muted); }
-.section-list article p { margin-top: 10px; color: var(--warning); font-size: 12px; }
-.section-list details { font-size: 12px; margin-top: 10px; line-height: 1.7; }
+.section-list article[data-fixed=true] header button:hover { background: var(--brand-deep); }
+.section-time {
+  display: grid;
+  grid-template-columns: minmax(204px, 1fr) 1fr 1.12fr;
+  gap: 12px;
+  margin-top: 10px;
+}
+.section-time span { gap: 7px; }
+.section-time small { font-size: 13px; color: var(--muted); }
+.section-list article p { margin-top: 10px; color: var(--warning); font-size: 13px; }
+.section-list details { font-size: 13px; margin-top: 10px; line-height: 1.7; }
 .section-list summary { color: var(--brand); width: fit-content; cursor: pointer; }
 .section-list .text-button { display: block; margin: 8px auto; }
-.picker-detail footer { border-top: 1px solid var(--edge); padding: 10px 20px; color: var(--muted); font-size: 12px; }
+.picker-detail footer { border-top: 1px solid var(--edge); padding: 12px var(--study-pad); color: var(--muted); font-size: 13px; }
 @media (max-width: 1150px), (max-height: 740px) {
-  .pin-bar { padding: 8px 12px; min-height: 46px; }
+  .pin-bar { padding: 8px var(--study-pad); gap: 10px; }
+  .pin-chip button { font-size: 13px; height: 26px; }
   .pin-list { max-height: 63px; }
-  .picker-index nav { padding: 10px; }
-  .picker-count { padding: 10px 14px; }
-  .picker-courses button { padding: 10px 14px; }
-  .picker-heading { padding: 12px 14px 10px; }
-  .picker-tools { padding: 0 14px 10px; }
-  .section-list article { padding: 9px 14px; }
-  .picker-detail footer { padding: 8px 14px; }
+  .picker-index nav { height: 36px; gap: 6px; margin-bottom: 10px; }
+  .picker-count { padding-block: 10px; font-size: 13px; }
+  .picker-courses button { padding-block: 10px; }
+  .picker-courses small { font-size: 12px; }
+  .picker-heading { padding-block: 12px 10px; }
+  .picker-heading p { font-size: 13px; }
+  .picker-tools { padding-bottom: 10px; }
+  .section-list header { font-size: 15px; }
+  .section-list header button { padding: 4px 10px; font-size: 13px; }
+  .section-list article { padding-block: 10px; }
+  .section-time { margin-top: 7px; }
+  .picker-detail footer { padding-block: 8px; }
 }

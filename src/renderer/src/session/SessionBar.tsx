@@ -1,5 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { BookOpen, CalendarDays, ChevronDown, GraduationCap, UserRound } from 'lucide-react'
+import { BookOpenRegular } from '@fluentui/react-icons/headless/svg/book-open'
+import { CalendarMonthRegular } from '@fluentui/react-icons/headless/svg/calendar-month'
+import { ChevronDownRegular } from '@fluentui/react-icons/headless/svg/chevron-down'
+import { HatGraduationRegular } from '@fluentui/react-icons/headless/svg/hat-graduation'
+import { PersonRegular } from '@fluentui/react-icons/headless/svg/person'
 import { productName } from '../../../shared/branding'
 import type { BellPeriod, CourseSection, Semester, SessionStatus, TrainingPlan } from '../../../shared/types'
 import { StudyWorkspace } from '../StudyWorkspace'
@@ -38,7 +42,7 @@ function LocalStatus({ semester, session, currentTerm, onChoose, disabled }: Pic
       <button className="flex max-w-full items-center gap-1" title={synced || '选择当前学期'}
         data-action="choose-term" onClick={onChoose} disabled={disabled}>
         <span className="truncate">{currentTerm ? title : '选择当前学期'}</span>
-        <ChevronDown size={15} />
+        <ChevronDownRegular fontSize={15} />
       </button>
     ) : <p className="truncate" title={synced}>本地课表 · {title}</p>}
     {synced && <time className="sr-only" dateTime={semester?.synced_at}>{synced}</time>}
@@ -58,15 +62,15 @@ export function SessionBar({ semester, disabled, view, onView, session, onConnec
   return (
     <header className="app-bar">
       <div className="app-name">
-        <span className="brand-icon"><GraduationCap size={21} /></span>
+        <span className="brand-icon"><HatGraduationRegular fontSize={24} /></span>
         <h1>{productName}</h1>
       </div>
       <nav className="workspace-switch" aria-label="选课流程">
         <button data-action="study" disabled={disabled} aria-pressed={view === 'study'} onClick={() => onView('study')}>
-          <BookOpen size={16} />培养方案
+          <BookOpenRegular fontSize={19} />培养方案
         </button>
         <button data-action="planner" disabled={disabled} aria-pressed={view === 'planner'} onClick={() => onView('planner')}>
-          <CalendarDays size={16} />排课工作台
+          <CalendarMonthRegular fontSize={19} />排课工作台
         </button>
       </nav>
       <div className="catalog-status"><LocalStatus semester={semester} session={session}
@@ -75,9 +79,8 @@ export function SessionBar({ semester, disabled, view, onView, session, onConnec
         <UpdateButton disabled={disabled} />
         <Appearance />
         <button className="account-button" data-action="connect" data-connected={!!session?.authenticated}
-          disabled={disabled} onClick={onConnect} title={label}>
-          {session?.authenticated ? <span className="size-2 rounded-full bg-(--brand)" /> : <UserRound size={16} />}
-          <span className="max-w-32 truncate">{label}</span>
+          disabled={disabled} onClick={onConnect} aria-label={label} title={label}>
+          <PersonRegular fontSize={21} />
         </button>
         {children}
       </div>

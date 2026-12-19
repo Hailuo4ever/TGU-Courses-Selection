@@ -1,17 +1,11 @@
 import { Fragment, useLayoutEffect, useRef } from 'react'
-import { ClockAlert, Moon, Sun, Sunrise } from 'lucide-react'
+import { ClockWarningRegular } from '@fluentui/react-icons/headless/svg/clock-warning'
 import type { ActiveWeek, BellPeriod, ConflictReport, CourseKey } from '../../shared/types'
 import type { StudyContext } from '../../shared/scheduleReview'
 import { courseTone, courseToneLabels } from './theme'
 import { blockTeachers, compactSegments, matchesReport, type TimetableBlock } from './timetable'
 import { reportDescription } from './PlanDetails'
 import { locationOf, slotWeeks, weekdays, when } from './workspace'
-
-const dayParts = {
-  morning: { label: '上午', Icon: Sunrise },
-  afternoon: { label: '下午', Icon: Sun },
-  evening: { label: '晚上', Icon: Moon }
-}
 
 interface GridProps {
   study?: StudyContext | null
@@ -20,7 +14,7 @@ interface GridProps {
   lanesByDay: number[]
   bells: BellPeriod[]
   highlight: ConflictReport | null
-  inspect: (key: CourseKey) => void
+  inspect: (key: CourseKey, anchor: HTMLElement) => void
 }
 
 function Block({ block, study, highlighted, inspect }: {
@@ -41,7 +35,7 @@ function Block({ block, study, highlighted, inspect }: {
   ].join('\n')
   const copy = (
     <>
-      <strong>{conflicts.length > 0 && <ClockAlert size={13} aria-label="时间冲突" />}{course.kcm}</strong>
+      <strong>{conflicts.length > 0 && <ClockWarningRegular fontSize={13} aria-label="时间冲突" />}{course.kcm}</strong>
       <small>{teachers}</small>
       <span className="segment">
         {rooms[0]}{rooms.length > 1 && <>
@@ -57,11 +51,11 @@ function Block({ block, study, highlighted, inspect }: {
       data-conflict={!!conflicts.length} data-highlighted={highlighted}
       style={{
         gridColumn: day + 1, gridRow: `${start + 1} / ${end + 2}`,
-        width: `calc(${100 / laneCount}% - 5px)`,
-        marginInlineStart: `calc(${100 * lane / laneCount}% + 3px)`
+        width: `calc(${100 / laneCount}% - var(--slot-gap))`,
+        marginInlineStart: `calc(${100 * lane / laneCount}% + var(--slot-gap) / 2)`
       }}>
       {ghost ? <div className="slot-content">{copy}</div> : (
-        <button data-action="inspect" className="slot-content" onClick={() => inspect(course)}
+        <button data-action="inspect" className="slot-content" onClick={event => inspect(course, event.currentTarget)}
           aria-label={title}>{copy}</button>
       )}
     </div>
@@ -87,18 +81,17 @@ export function TimetableGrid({ study, blocks, lanesByDay, bells, highlight, ins
       {weekdays.map((name, i) => (
         <div className="day-heading" key={name} data-weekend={i >= 5}>{name}</div>
       ))}
-      {bells.map(({ period, start_time, end_time, day_part }) => {
-        const { label, Icon } = dayParts[day_part]
-        const first = period === 1 || period === 5 || period === 9
+      {bells.map(({ period, start_time, end_time }) => {
+        const afterBreak = period === 5 || period === 9
         return (
           <Fragment key={period}>
-            <div className="bell axis" data-break={first && period !== 1} style={{ gridRow: period + 1 }}>
-              <b>{first && <Icon size={13} aria-label={label} />}第 {period} 节</b>
+            <div className="bell axis" data-break={afterBreak} style={{ gridRow: period + 1 }}>
+              <b aria-label={`第 ${period} 节`}>{period}</b>
               <span>{start_time}–{end_time}</span>
             </div>
             {weekdays.map((name, i) => (
               <div key={name} data-cell={`${i + 1}-${period}`} data-weekend={i >= 5}
-                data-break={first && period !== 1} style={{ gridColumn: i + 2, gridRow: period + 1 }} />
+                data-break={afterBreak} style={{ gridColumn: i + 2, gridRow: period + 1 }} />
             ))}
           </Fragment>
         )

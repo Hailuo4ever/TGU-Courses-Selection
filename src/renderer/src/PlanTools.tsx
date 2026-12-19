@@ -1,8 +1,17 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import {
-  ChevronDown, ClipboardList, CopyPlus, Ellipsis, PanelLeftClose, PanelLeftOpen,
-  FileDown, FileUp, ImageDown, Pencil, Plus, Trash2
-} from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { AddRegular } from '@fluentui/react-icons/headless/svg/add'
+import { ChevronDownRegular } from '@fluentui/react-icons/headless/svg/chevron-down'
+import { ClipboardBulletListLtrRegular } from '@fluentui/react-icons/headless/svg/clipboard-bullet-list-ltr'
+import { CopyAddRegular } from '@fluentui/react-icons/headless/svg/copy-add'
+import { DeleteRegular } from '@fluentui/react-icons/headless/svg/delete'
+import { DocumentArrowDownRegular } from '@fluentui/react-icons/headless/svg/document-arrow-down'
+import { DocumentArrowUpRegular } from '@fluentui/react-icons/headless/svg/document-arrow-up'
+import { EditRegular } from '@fluentui/react-icons/headless/svg/edit'
+import { MoreHorizontalRegular } from '@fluentui/react-icons/headless/svg/more-horizontal'
+import { PanelLeftContractRegular } from '@fluentui/react-icons/headless/svg/panel-left-contract'
+import { PanelLeftExpandRegular } from '@fluentui/react-icons/headless/svg/panel-left-expand'
+import { SaveImageRegular } from '@fluentui/react-icons/headless/svg/save-image'
+import { TaskListLtrRegular } from '@fluentui/react-icons/headless/svg/task-list-ltr'
 import type { ActiveWeek, BellPeriod, Plan, Semester } from '../../shared/types'
 import type { StudyContext } from '../../shared/scheduleReview'
 import { useTheme } from './Appearance'
@@ -24,6 +33,8 @@ export interface PlanControls {
 }
 
 interface ToolProps extends PlanControls {
+  children: ReactNode
+  onAudit?: () => void
   plan: Plan
   bells: BellPeriod[]
   summary: PlanSummary
@@ -41,7 +52,7 @@ function errorMessage(error: unknown) {
   return message.match(/方案文件：([^\r\n]{1,100})$/)?.[1] ?? '操作未完成，请检查本地文件或重新读取方案。'
 }
 
-export function PlanTools({ plans, plan, semester, bells, summary, disabled, managePlan, onWeek,
+export function PlanTools({ children, onAudit, plans, plan, semester, bells, summary, disabled, managePlan, onWeek,
   study, collapsed, toggleSearch }: ToolProps) {
   const { theme } = useTheme()
   const menu = useId()
@@ -105,27 +116,32 @@ export function PlanTools({ plans, plan, semester, bells, summary, disabled, man
         <button className="icon-button" data-action="toggle-search" disabled={disabled || busy}
           title={toggleLabel} aria-label={toggleLabel} aria-expanded={!collapsed}
           aria-controls="search-pane" onClick={toggleSearch}>
-          {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          {collapsed ? <PanelLeftExpandRegular fontSize={20} /> : <PanelLeftContractRegular fontSize={20} />}
         </button>
         <h2 title={plan.name}>
-          <span>{plan.name}</span><ChevronDown size={15} />
+          <span>{plan.name}</span><ChevronDownRegular fontSize={15} />
           <select aria-label="切换方案" value={plan.id} disabled={disabled || busy}
             onChange={e => run({ type: 'switch', id: e.target.value })}>
             {plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </h2>
+        {children}
         <WeekPicker week={week} onWeek={onWeek} disabled={disabled || busy} />
-        <button data-action="checklist" aria-label="抢课速查清单" disabled={disabled || busy}
-          onClick={() => open('checklist')}><ClipboardList size={15} />抢课清单</button>
+        <button data-action="checklist" aria-label="选课清单" title="选课清单" disabled={disabled || busy}
+          onClick={() => open('checklist')}><ClipboardBulletListLtrRegular fontSize={17} /><span>选课清单</span></button>
         <button className="icon-button" data-action="manage-plans" aria-label="更多方案操作"
-          title="更多方案操作与导入导出" popoverTarget={menu} disabled={disabled || busy}><Ellipsis size={20} /></button>
+          title="更多方案操作与导入导出" popoverTarget={menu} disabled={disabled || busy}><MoreHorizontalRegular fontSize={20} /></button>
         <div id={menu} ref={more} popover="auto" className="plan-menu" aria-label="方案操作">
-          <button data-action="create-plan" onClick={() => open('create')}><Plus />新建方案</button>
-          <button data-action="clone-plan" onClick={() => run({ type: 'clone' })}><CopyPlus />克隆当前方案</button>
-          <button data-action="rename-plan" onClick={() => open('rename')}><Pencil />重命名方案</button>
-          <button data-action="files" onClick={() => open('files')}><FileDown />导入导出</button>
+          {onAudit && <button data-action="audit-schedule" disabled={disabled || busy} onClick={() => {
+            more.current?.hidePopover()
+            onAudit()
+          }}><TaskListLtrRegular />核对培养方案</button>}
+          <button data-action="create-plan" onClick={() => open('create')}><AddRegular />新建方案</button>
+          <button data-action="clone-plan" onClick={() => run({ type: 'clone' })}><CopyAddRegular />克隆当前方案</button>
+          <button data-action="rename-plan" onClick={() => open('rename')}><EditRegular />重命名方案</button>
+          <button data-action="files" onClick={() => open('files')}><DocumentArrowDownRegular />导入导出</button>
           <button data-action="delete-plan" disabled={plans.length <= 1} onClick={() => open('delete')}
-            title={plans.length <= 1 ? '本学期至少保留一套方案' : undefined}><Trash2 />删除方案</button>
+            title={plans.length <= 1 ? '本学期至少保留一套方案' : undefined}><DeleteRegular />删除方案</button>
         </div>
       </div>
       {!panel && (notice || issue) && (
@@ -140,13 +156,13 @@ export function PlanTools({ plans, plan, semester, bells, summary, disabled, man
               <div className="tool-list">
                 <p>{plan.name} · {semester?.zxjxjhm}</p>
                 <button data-action="export-png" disabled={busy || !semester} onClick={() => run('png')}>
-                  <ImageDown />导出课表 PNG<small>{week ? `第 ${week} 周` : '全学期总览'} · 2× 高清</small>
+                  <SaveImageRegular />导出课表 PNG<small>{week ? `第 ${week} 周` : '全学期总览'} · 2× 高清</small>
                 </button>
                 <button data-action="export-json" disabled={busy} onClick={() => run('json')}>
-                  <FileDown />导出方案 JSON<small>备份整套方案</small>
+                  <DocumentArrowDownRegular />导出方案 JSON<small>备份整套方案</small>
                 </button>
                 <button data-action="import-json" disabled={busy} onClick={() => run({ type: 'import' })}>
-                  <FileUp />导入方案 JSON<small>同学期 · 新建方案</small>
+                  <DocumentArrowUpRegular />导入方案 JSON<small>同学期 · 新建方案</small>
                 </button>
                 {busy && <p role="status">正在处理方案文件…</p>}
               </div>
@@ -157,7 +173,7 @@ export function PlanTools({ plans, plan, semester, bells, summary, disabled, man
                 else if (name.trim() && !duplicate) void run({ type: panel, name })
               }}>
                 {panel === 'delete' ? (
-                  <p>确认删除「{plan.name}」及其中的 {summary.entries.length} 条记录？删除后无法恢复，其他方案不受影响。</p>
+                  <p>删除「{plan.name}」及其中的 {summary.entries.length} 条记录？此操作无法撤销。</p>
                 ) : (
                   <label>方案名称
                     <input aria-label="方案名称" autoFocus maxLength={64} required value={name}

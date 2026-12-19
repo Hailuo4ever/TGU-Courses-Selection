@@ -1,5 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, CheckCircle2, ChevronDown, ChevronRight, List, Save, TriangleAlert } from 'lucide-react'
+import { CalendarMonthRegular } from '@fluentui/react-icons/headless/svg/calendar-month'
+import { CheckmarkCircleRegular } from '@fluentui/react-icons/headless/svg/checkmark-circle'
+import { ChevronDownRegular } from '@fluentui/react-icons/headless/svg/chevron-down'
+import { ChevronRightRegular } from '@fluentui/react-icons/headless/svg/chevron-right'
+import { SaveRegular } from '@fluentui/react-icons/headless/svg/save'
+import { TextBulletListLtrRegular } from '@fluentui/react-icons/headless/svg/text-bullet-list-ltr'
+import { WarningRegular } from '@fluentui/react-icons/headless/svg/warning'
 import { scheduleDraft, type ScheduleDraft } from '../../shared/scheduleDraft'
 import { reviewSchedule, type StudyContext } from '../../shared/scheduleReview'
 import { scheduled, type Pins } from '../../shared/sectionOptions'
@@ -39,12 +45,12 @@ export function GroupCredits({ groups }: { groups: ReturnType<typeof groupRequir
     missing && missing + ' 组未达标',
     unknown && unknown + ' 组待确认'
   ].filter(Boolean).join(' · ')
-  if (!groups.length) return <p>教务未列出有最低学分要求的课组。</p>
+  if (!groups.length) return <p>教务未列出课组最低学分。</p>
   return <details className="credit-groups">
     <summary>
       <span>课组明细</span>
       <b data-risk={!!summary}>{summary || '全部达标'}</b>
-      <ChevronDown size={15} />
+      <ChevronDownRegular fontSize={15} />
     </summary>
     {groups.map(group => {
       const projected = 'gap' in group
@@ -81,20 +87,21 @@ function AuditPanel({ study, audit, sections, skipped, unavailable, adjust }: {
     if (!sections.some(scheduled)) return '时间待定'
     return '未选入方案'
   }
-  return <aside className="review-audit" aria-label="全学期核对">
+  return <aside className="panel review-audit" aria-label="全学期核对">
     <header>
       <h3>全学期核对</h3>
-      <span data-risk={!!hard.length || !!untimed.length || !!unavailable.length}>
-        {hard.length ? '时间冲突 ' + hard.length + ' 组' : untimed.length || unavailable.length ? '时间待核实' : '无时间冲突'}
+      <span data-risk={hard.length ? 'conflict' : untimed.length || unavailable.length ? 'unknown' : 'clear'}>
+        {hard.length ? '时间冲突 ' + hard.length + ' 组' : untimed.length || unavailable.length ? '时间待核实'
+          : <><CheckmarkCircleRegular fontSize={15} />无时间冲突</>}
       </span>
     </header>
     <div className="review-stats">
-      {!!required.length && <div>待修必修已排<strong>{required.length - missing.length} / {required.length} <small>门</small></strong></div>}
-      <div>课表去重合计<strong>{audit.credits} <small>学分</small></strong></div>
+      {!!required.length && <div title="本学期待修必修课中已排入课表的门数">已排必修<strong>{required.length - missing.length} / {required.length} <small>门</small></strong></div>}
+      <div title="同一课程只计一次">课表合计<strong>{audit.credits} <small>学分</small></strong></div>
     </div>
     {gap !== null && gap > 0 && <p className="review-shortfall">距学期最低要求还差 {gap} 学分</p>}
     {missing.length > 0 && <section className="review-gaps">
-      <h4><TriangleAlert size={15} />还有 {missing.length} 门必修未排入</h4>
+      <h4><WarningRegular fontSize={16} />{missing.length} 门必修未排入</h4>
       {missing.map(row => {
         const conflict = skipped.some(item => item.code === row.kch && item.reason === 'conflict')
         const example = conflict && catalog.groups.get(row.kch)?.find(scheduled)
@@ -102,13 +109,13 @@ function AuditPanel({ study, audit, sections, skipped, unavailable, adjust }: {
         return <div data-required-missing={row.kch} key={row.kch}>
           <b>{row.kcm} · {row.xf} 学分</b>
           {adjust ? <button onClick={() => adjust(row.kch)} title="回到选班查看课程">
-            {message} <ChevronRight size={13} /></button> : <span>{message}</span>}
+            {message} <ChevronRightRegular fontSize={13} /></button> : <span>{message}</span>}
           {example && <small>{example.kxh} 班{conflictDetails(example, sections)[0]}</small>}
         </div>
       })}
     </section>}
     {issues.length > 0 && <section className="review-issues">
-      <h4><TriangleAlert size={15} />需核对 {issues.length} 项</h4>
+      <h4><WarningRegular fontSize={16} />待核对 {issues.length} 项</h4>
       {issues.map((issue, i) => <p key={i}>{issue}</p>)}
     </section>}
     {cross.length > 0 && <details className="review-unknown">
@@ -127,7 +134,7 @@ function AuditPanel({ study, audit, sections, skipped, unavailable, adjust }: {
       {gap === 0 && <p>预计 {audit.projected} 学分，达到学期最低要求。</p>}
     </section>
     <GroupCredits groups={groups} />
-    <p>按所选课程全部通过估算，已通过课程不重复计分。选课资格、分班和余量以教务为准。</p>
+    <p>按所选课程全部通过估算，已通过课程不重复计分。选课结果以教务为准。</p>
   </aside>
 }
 
@@ -177,8 +184,9 @@ export function ScheduleReview({ study, bells, draft, saved, onClose }: ReviewPr
         <div hidden={detail !== null}>
           <WeekPicker week={activeWeek} onWeek={setActiveWeek} disabled={saving} />
         </div>
-        <button className="review-toggle" onClick={() => setDetail(detail === null ? '' : null)}>
-          {detail !== null ? <><CalendarDays size={15} />返回课表</> : <><List size={15} />班次清单{sections.length > 0 && ' · ' + sections.length}</>}
+        <button className={secondary + ' review-toggle'} disabled={!sections.length && detail === null}
+          onClick={() => setDetail(detail === null ? '' : null)}>
+          {detail !== null ? <><CalendarMonthRegular fontSize={17} />返回课表</> : <><TextBulletListLtrRegular fontSize={17} />班次清单{sections.length > 0 && ' · ' + sections.length}</>}
         </button>
         {draft ? <>
           {draft.pins.size > 0 && <span>已固定 {draft.pins.size} 门</span>}
@@ -187,11 +195,11 @@ export function ScheduleReview({ study, bells, draft, saved, onClose }: ReviewPr
         </> : <span>{study.term}</span>}
       </div>
       <div className="review-body">
-        <div className="review-preview">
+        <div className="panel review-preview">
           {!sections.length ? <div className="review-blank">
-            <CalendarDays size={28} />
+            <CalendarMonthRegular fontSize={28} />
             <strong>{result?.invalidPins ? '固定的课无法同时排下' : '还没有排入班次'}</strong>
-            <p>{draft ? '可返回选班调整固定条件，或检查必修课的开课情况。' : '请在排课工作台添加课程。'}</p>
+            <p>{draft ? '返回选班调整固定条件，或检查必修课是否开课。' : '请在排课工作台添加课程。'}</p>
           </div> : <>
             {detail === null && <TimetableGrid study={study} activeWeek={activeWeek} blocks={grid.blocks} lanesByDay={grid.lanesByDay}
               bells={bells} highlight={null} inspect={key => setDetail(sectionId(key))} />}
@@ -222,16 +230,16 @@ export function ScheduleReview({ study, bells, draft, saved, onClose }: ReviewPr
       </div>
       <footer>
         {draft ? <>
-          <label>方案名称<input value={name} maxLength={64} disabled={saving} aria-label="新课表名称"
+          <label>方案名称<input className="dialog-field" value={name} maxLength={64} disabled={saving} aria-label="新课表名称"
             onChange={e => { setName(e.target.value); setIssue('') }} /></label>
           {issue ? <span role="alert">{issue}</span> : <span>{incomplete ? '仍有缺项，可先保存草稿。' : '仅新建本地方案，保留原课表。'}</span>}
           <button className={secondary} data-action="cancel-draft" disabled={saving} onClick={onClose}>返回选班</button>
           <button className={primary} data-action="save-schedule" disabled={noSave} onClick={save}>
-            <Save size={15} />{saving ? '保存中…' : incomplete ? '另存为新草稿' : '保存为新方案'}
+            <SaveRegular fontSize={15} />{saving ? '保存中…' : incomplete ? '另存为新草稿' : '保存为新方案'}
           </button>
         </> : <>
-          <span>核对范围为全学期。</span>
-          <button className={primary} data-action="close-audit" onClick={onClose}><CheckCircle2 size={15} />返回工作台</button>
+          <span>切换周次仅影响课表预览。</span>
+          <button className={primary} data-action="close-audit" onClick={onClose}><CheckmarkCircleRegular fontSize={15} />返回工作台</button>
         </>}
       </footer>
     </div>

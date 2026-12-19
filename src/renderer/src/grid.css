@@ -1,19 +1,20 @@
 /* 格子、作息、跨行课程共享同一组网格线，无需测量像素或逐格复制课程。 */
 .timetable-scroll {
+  --slot-gap: 8px;
   flex: 1;
   display: grid;
   isolation: isolate;
   min-height: 0;
   overflow: auto;
-  grid-template-rows: 36px repeat(10, minmax(38px, 1fr));
-  scroll-padding: 38px 0 0 var(--clock-width);
+  grid-template-rows: 40px repeat(10, minmax(38px, 1fr));
+  scroll-padding: 42px 0 0 var(--clock-width);
   border-top: 1px solid var(--edge);
 }
 .timetable-scroll :is(.day-heading, .bell, [data-cell]) {
   border-bottom: 1px solid var(--line);
   border-left: 1px solid var(--line);
 }
-.timetable-scroll [data-weekend=true] { background: var(--tint); }
+.timetable-scroll [data-weekend=true] { background: #f9fbfc; }
 .timetable-scroll .axis {
   position: sticky;
   left: 0;
@@ -27,13 +28,13 @@
   place-items: center;
   position: sticky;
   top: 0;
-  background: var(--soft);
-  color: var(--body);
+  background: #f7f9fa;
+  color: var(--ink);
   font-weight: 600;
-  font-size: 13px;
+  font-size: 15px;
   z-index: 3;
 }
-.day-heading[data-weekend=true] { color: var(--brand); background: var(--mint); }
+.day-heading[data-weekend=true] { color: var(--body); }
 .day-heading.axis { z-index: 4; color: var(--muted); font-weight: 500; }
 .bell {
   grid-column: 1;
@@ -43,21 +44,26 @@
   justify-content: center;
   gap: 2px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
-.bell b { font-size: 13px; font-weight: 600; color: var(--body); position: relative; }
-.bell svg { color: var(--brand); position: absolute; top: 3px; right: calc(100% + 4px); }
-.timetable-scroll [data-break=true] { border-top: 2px solid var(--control-edge); }
+.bell b { font-size: 15px; font-weight: 600; color: var(--ink); }
+@media (max-width: 1240px), (max-height: 760px) {
+  .timetable-scroll { --slot-gap: 5px; grid-template-rows: 34px repeat(10, minmax(38px, 1fr)); }
+  .bell { font-size: 11px; gap: 0; }
+  .bell b, .timetable-scroll .day-heading { font-size: 13px; }
+}
+.timetable-scroll [data-break=true] { border-top: 2px solid #c8d5d5; }
 .slot-block {
   container-type: size;
   z-index: 1;
   justify-self: start;
-  margin-block: 3px 2px;
-  border-radius: 6px;
+  margin-block: calc(var(--slot-gap) / 2);
+  border-radius: 7px;
   color: var(--course-ink);
   background: var(--fill);
   border: 0;
-  border-left: 2px solid var(--accent);
+  border-left: 3px solid var(--accent);
+  transition: background-color .15s, box-shadow .15s;
 }
 .slot-block[data-theme=required] {
   --course-ink: var(--required-ink);
@@ -86,25 +92,41 @@
 }
 .slot-block[data-ghost] { border: 2px dashed var(--brand); }
 .slot-block[data-conflict=true] {
-  color: #ad2139;
-  border: 2px solid #de3c4f;
-  background: #fff0f2;
+  color: var(--red);
+  border: 2px solid var(--conflict-edge);
+  background: var(--danger-bg);
 }
 .slot-block[data-ghost][data-conflict=true] { border-style: dashed; }
-.slot-block:not([data-ghost]):hover { outline: 1px solid currentColor; }
-.timetable-scroll:has([data-highlighted=true]) .slot-block[data-highlighted=false] { opacity: .52; }
+.slot-block:not([data-ghost]):hover { box-shadow: inset 0 0 0 1px currentColor; }
+.slot-block:has(.slot-content:focus-visible), .slot-block:has([data-detail-open]) {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.slot-block[data-conflict=true]:has([data-detail-open]) { outline-color: var(--red); }
+.slot-content:focus-visible { outline: none; }
+.slot-block[data-conflict=true][data-highlighted=true] { box-shadow: 0 0 0 1px var(--red); }
+.timetable-scroll:has([data-highlighted=true]) .slot-block[data-highlighted=false] {
+  color: color-mix(in srgb, var(--course-ink) 72%, white);
+  background: color-mix(in srgb, var(--fill) 50%, white);
+  border-color: color-mix(in srgb, var(--accent) 55%, white);
+}
+.timetable-scroll:has([data-highlighted=true]) [data-highlighted=false][data-conflict=true] {
+  background: var(--danger-bg);
+  border-color: #e6a7b3;
+  color: #9b4c61;
+}
 .slot-content {
   display: flex;
   align-items: stretch;
   flex-direction: column;
   gap: 3px;
   border-radius: 5px;
-  padding: 7px;
+  padding: 9px 8px;
   width: 100%;
   height: 100%;
   overflow: hidden;
   text-align: left;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.35;
 }
 .slot-content strong {
@@ -114,7 +136,8 @@
   overflow: hidden;
   overflow-wrap: anywhere;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 600;
+  -webkit-text-stroke: .2px currentColor;
   flex: none;
 }
 .slot-content strong svg { display: inline; vertical-align: -2px; margin-right: 3px; }
@@ -124,7 +147,10 @@
   white-space: nowrap;
   font-size: inherit;
 }
-.slot-content small { opacity: .85; }
+@container (width >= 120px) and (height >= 112px) {
+  .slot-content { padding: 12px 10px; font-size: 14px; }
+  .slot-content strong { font-size: 15.5px; margin-bottom: 1px; -webkit-text-stroke-width: .22px; }
+}
 .slot-content .segment { flex: none; }
 .room-count { display: none; }
 @container (width < 110px) or (height < 96px) {
@@ -135,7 +161,16 @@
 }
 @container (width < 80px) or (height < 74px) {
   .slot-content { padding: 3px 2px; line-height: 1.2; gap: 1px; }
-  .slot-content strong { font-size: 12px; }
+  .slot-content strong { font-size: 12px; -webkit-text-stroke-width: .1px; }
+}
+/* 窄格并排时优先保留完整课名，预留教师与教室各一行。 */
+@container (width < 90px) and (height >= 78px) {
+  .slot-content { padding: 3px 2px; gap: 1px; line-height: 1.2; }
+  .slot-content strong { font-size: 12px; line-height: 1.15; -webkit-line-clamp: 3; }
+}
+@container (width >= 90px) and (width < 110px) and (height >= 96px) {
+  .slot-content { padding: 7px 5px; font-size: 12px; }
+  .slot-content strong { font-size: 14px; }
 }
 @container (height < 64px) {
   .slot-content { padding-block: 1px; gap: 0; line-height: 1.15; }
@@ -154,7 +189,7 @@
   .slot-content .segment { max-width: 55cqw; }
   .slot-content strong svg { height: 11px; width: 11px; }
 }
-@container (width >= 87px) and (height >= 80px) {
+@container (width >= 94px) and (height >= 80px) {
   .room-count { display: none; }
   .extra-rooms { display: inline; }
 }

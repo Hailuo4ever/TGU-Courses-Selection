@@ -3,38 +3,39 @@
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  padding: 16px 0 8px;
+  padding-bottom: 8px;
 }
 .diagnosis-bar {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding-inline: 16px;
+  gap: 6px;
+  min-height: 62px;
+  padding-inline: 12px;
 }
+.diagnosis-bar .icon-button { color: var(--ink); }
+.diagnostics .diagnosis-bar h2 { font-size: 17px; }
 .diagnostics > p {
-  margin-top: 5px;
-  padding: 0 16px 13px;
-  border-bottom: 1px solid var(--edge);
+  margin: 0 18px 12px;
   font-size: 13px;
   color: var(--muted);
 }
 .diagnosis-list, .plan-detail-body {
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
-  font-size: 13px;
   overflow-wrap: anywhere;
 }
-.diagnosis-list { padding: 0 16px 9px; }
-.diagnosis-list h3, .report-card strong, .diagnosis-clear {
+.diagnosis-list { padding: 0 12px 5px; }
+.diagnosis-list article { padding-bottom: 10px; }
+.report-card strong, .diagnosis-clear {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--issue-color);
   font-weight: 600;
 }
-.diagnosis-list h3 { margin-top: 16px; font-size: 14px; }
 .diagnosis-clear { margin: auto; flex-direction: column; color: var(--brand); }
 
 [data-issue="HARD_TIME_CONFLICT"] { --issue-color: var(--red); --issue-bg: var(--danger-bg); }
@@ -42,60 +43,130 @@
 [data-issue="CROSS_CAMPUS_WARNING"] { --issue-color: #886100; --issue-bg: #fff9df; }
 .report-card {
   display: grid;
-  gap: 4px;
+  gap: 5px;
   width: 100%;
-  margin-top: 9px;
+  font-size: 13px;
   text-align: left;
-  border: 1px solid transparent;
+  border-left: 3px solid var(--issue-color);
   border-radius: 6px;
-  padding: 10px 12px;
+  padding: 11px 13px;
   background: var(--issue-bg);
 }
-button.report-card:is(:hover,[aria-pressed=true]) { border-color: var(--issue-color); }
-button.report-card[aria-pressed=true] { box-shadow: inset 3px 0 var(--issue-color); }
-.report-card span { display: flex; gap: 10px; justify-content: space-between; }
-.report-card code { color: var(--body); flex-shrink: 0; }
-.report-card strong { white-space: pre-line; }
+button.report-card:is(:hover,[aria-pressed=true]) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--issue-color) 32%, transparent);
+}
+button.report-card:focus-visible { outline-offset: -2px; }
+.report-card span { display: flex; gap: 8px; justify-content: space-between; }
+.report-card code { color: var(--body); font-size: 12px; }
+.report-card strong, .report-card .report-note { white-space: pre-line; }
+.report-card strong:first-child { font-size: 15px; }
+.report-card strong small { margin-left: auto; }
+.report-note { font-weight: 500; font-size: 15px; line-height: 1.7; }
+.report-course {
+  margin-inline: 6px;
+  padding: 17px 2px;
+  border-bottom: 1px solid var(--edge);
+}
+.diagnostics .report-course h3 { font-size: 16px; -webkit-text-stroke: .18px currentColor; }
+.report-course p { margin: 6px 0; color: var(--body); }
+.report-course code { display: block; font: inherit; font-size: 13px; color: var(--body); }
+.report-course .text-button { margin-top: 10px; gap: 3px; font-size: 14px; font-weight: 500; }
 
-/* 仅让详情正文滚动，始终保留教学班名称和调课入口。 */
-dialog[open]:has(> .plan-detail-body) {
+/* 原生对话框保持键盘焦点，只有正文需要滚动。 */
+.plan-detail[open] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
   display: flex;
   flex-direction: column;
-  width: 596px;
-  max-height: min(90vh, 800px);
-}
-dialog:has(> .plan-detail-body) h2 {
+  width: 318px;
+  max-width: calc(100vw - 28px);
+  max-height: min(680px, 100vh - 28px);
+  overflow: visible;
+  padding: 18px 19px;
+  border: 1px solid #0002;
+  border-radius: 10px;
+  background: white;
+  color: var(--ink);
+  font-size: 15px;
+  text-align: left;
+  white-space: normal;
   overflow-wrap: anywhere;
+  box-shadow: var(--flyout-shadow);
+}
+.plan-detail::backdrop { background: transparent; }
+.plan-detail[data-side] { inset: var(--detail-y) auto auto var(--detail-x); margin: 0; }
+.plan-detail[data-side]::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--detail-tip) - 7px);
+  left: -8px;
+  width: 14px;
+  height: 14px;
+  background: white;
+  border: 1px solid #0002;
+  border-width: 0 0 1px 1px;
+  transform: rotate(45deg);
+}
+.plan-detail[data-side=left]::before { left: auto; right: -8px; transform: rotate(225deg); }
+.plan-shelf [data-detail-open=true] { outline: 2px solid var(--brand); outline-offset: -1px; }
+.plan-detail-heading, .plan-detail-id, .plan-detail-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.plan-detail .plan-detail-heading h2 {
+  display: block;
+  min-width: 0;
+  font-size: 19px;
+  line-height: 1.4;
   max-height: 12vh;
   overflow-y: auto;
 }
-.plan-detail-body { margin-right: -12px; padding-right: 12px; }
-.plan-detail-body dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 15px;
-  padding: 12px 14px;
-  background: var(--soft);
-  border-radius: 9px;
+.plan-detail-heading .icon-button { margin: 0 -5px 0 auto; color: var(--ink); }
+.plan-detail-heading > span {
+  flex: none;
+  font-size: 13px;
+  padding: 3px 9px;
+  color: var(--brand-deep);
+  background: var(--mint);
+  border-radius: 5px;
+  font-weight: 500;
 }
-.plan-detail-body dl > div, .plan-detail-body li {
-  display: grid;
-  grid-template-columns: 5em 1fr;
-  gap: 8px;
-}
-.plan-detail-body dt, .plan-detail-body p { color: var(--muted); }
-.plan-detail-body > p { margin-top: 10px; }
-.plan-detail-body summary { color: var(--brand); cursor: pointer; margin: 8px 0; }
-.plan-detail-body h3 { margin-top: 16px; font-size: 14px; }
-.plan-detail-body li { grid-template-columns: 9em 1fr; padding-block: 9px; }
-.plan-detail-body li + li { border-top: 1px solid var(--edge); }
-.plan-detail-body li b { color: var(--brand); font-weight: 600; }
-.plan-detail-actions {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 15px;
-  padding-top: 16px;
+.plan-detail-id { gap: 6px; margin: 6px 0 12px; color: var(--body); font-size: 14px; flex-wrap: wrap; }
+.plan-detail-id > div { display: flex; min-width: 0; gap: 6px; }
+.plan-detail-id > div + div::before { content: '·'; }
+.plan-detail-id code { font: inherit; }
+.plan-detail-body {
+  margin-right: -11px;
+  padding: 12px 11px 0 0;
   border-top: 1px solid var(--edge);
 }
-.plan-detail-actions [data-action="remove"] { color: var(--red); }
+.detail-fact { display: flex; align-items: flex-start; gap: 11px; }
+.detail-fact svg { margin-top: 3px; color: var(--body); }
+.detail-fact small { white-space: nowrap; font-size: 13px; color: var(--muted); }
+.detail-fact + .detail-fact, .plan-detail-body ol, .plan-detail-body > p { margin-top: 8px; }
+.plan-detail-body li + li { margin-top: 10px; border-top: 1px solid var(--edge); padding-top: 10px; }
+.plan-detail-body details { font-size: 13px; margin-top: 10px; }
+.plan-detail-body summary { color: var(--brand); cursor: pointer; }
+.plan-detail-body summary:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.plan-detail-body dl {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px;
+  background: var(--soft);
+  border-radius: 6px;
+}
+.plan-detail-body dl > div { display: grid; grid-template-columns: 4.5em 1fr; gap: 8px; }
+.plan-detail-body dt, .plan-detail-body p { color: var(--muted); }
+.plan-detail-body h3 { margin-top: 14px; }
+.plan-detail-body .report-card { margin-top: 8px; }
+.plan-detail-actions {
+  justify-content: flex-end;
+  margin-top: 13px;
+  padding-top: 14px;
+  border-top: 1px solid var(--edge);
+}
+.plan-detail-actions .fluent-button { gap: 0; }

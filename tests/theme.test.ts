@@ -20,6 +20,8 @@ describe('主题色阶', () => {
   it('保留默认绿，规范化完整十六进制值，对无效偏好使用默认值', () => {
     const theme = createTheme(defaultColor)
     expect(theme.brand).toBe('#11764F')
+    expect(theme.courses.required.fill).toBe('#94C1B0')
+    expect(theme.courses.limited.fill).toBe('#BCD9CE')
     expect(createTheme(' #aa33cc ').seed).toBe('#AA33CC')
     for (const hex of ['', '#123', 'blue', '#FFFF00AA', '#abcdeZ', 'url(bad)']) {
       expect(createTheme(hex)).toEqual(theme)

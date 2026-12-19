@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseGuidance, parseGuidancePage, parseTrainingPlan } from '../src/main/jwxs/trainingPlan'
+import { studyOutline } from '../src/shared/studyPlan'
 import guidance from './fixtures/guidance.json'
 
 const completion = readFileSync(new URL('./fixtures/planCompletion.html', import.meta.url), 'utf8')
@@ -41,6 +42,43 @@ describe('培养方案课程修读情况', () => {
       }
     ])
     expect(JSON.stringify(plan)).not.toMatch(/示例分数|2099010/)
+  })
+
+  it.each([
+    ['', 'fa-smile-o', '尚未修读'],
+    ['(必修)', 'fa-frown-o', '尚未修读'],
+    ['(必修, (20990101))', 'fa-smile-o', '尚未修读'],
+    ['(必修,--)', 'fa-smile-o', '尚未修读'],
+    ['(必修,88.0(20990101))', 'fa-meh-o', '已修读及格'],
+    ['（必修， 60.0 （20990101））', '', '已修读及格'],
+    ['(必修,59.5)', 'fa-smile-o', '已修读未及格'],
+    ['(必修,0.0(20990101))', '', '已修读未及格'],
+    ['(必修,优秀(20990101))', '', '已修读及格'],
+    ['(必修,不及格)', 'fa-meh-o', '已修读未及格']
+  ])('按课程末尾的成绩判定修读状态，后缀 %s，图标 %s', (suffix, icon, expected) => {
+    const html = completion.replace('(必修,示例分数甲(20990101))', suffix).replace('fa-smile-o', icon)
+    const course = parseTrainingPlan(html).courses[0]
+    expect(course.status).toBe(expected)
+    expect(course.attribute).toBe(suffix ? '必修' : null)
+    expect(JSON.stringify(course)).not.toMatch(/20990101|88\.0|59\.5|优秀/)
+  })
+
+  it('学期清单只把无成绩和未及格的必修课计入待修，已通过课程不重复计入', () => {
+    const html = completion
+      .replace('(必修,示例分数甲(20990101))', '')
+      .replace('(限选,示例分数乙(20990102))', '(必修,0(20990102))')
+      .replace('[1.25学分]', '[1.25学分,2098-2099学年秋](必修,88.0(20990102))')
+    const plan = parseTrainingPlan(html)
+    plan.guidance = parseGuidance(guidance, guidance.planNum, plan.name)
+    plan.guidance.terms[1].courses[1].attribute = '必修'
+    expect(studyOutline(plan, '2098-2099学年秋')).toMatchObject({
+      courses: [
+        { kch: '00A101', status: '尚未修读' },
+        { kch: '000202', status: '已修读未及格' },
+        { kch: '003B03', status: '已修读及格' }
+      ],
+      remainingRequiredCount: 2, remainingRequiredCredits: 3.5, unknownRequiredStatus: 0
+    })
   })
 
   it('拒绝损坏的 JSON、悬空或成环的课组、矛盾的课程号及无效学分，不泄露页面内容', () => {

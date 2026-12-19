@@ -1,9 +1,11 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
-import {
-  ArrowRightLeft, CalendarDays, ChevronRight, ClockAlert, Copy,
-  Inbox, MousePointer2, TriangleAlert, X
-} from 'lucide-react'
+import { CalendarMonthRegular } from '@fluentui/react-icons/headless/svg/calendar-month'
+import { ClockWarningRegular } from '@fluentui/react-icons/headless/svg/clock-warning'
+import { CursorRegular } from '@fluentui/react-icons/headless/svg/cursor'
+import { DismissRegular } from '@fluentui/react-icons/headless/svg/dismiss'
+import { MailInboxRegular } from '@fluentui/react-icons/headless/svg/mail-inbox'
+import { WarningRegular } from '@fluentui/react-icons/headless/svg/warning'
 import type { BellPeriod, ConflictReport, CourseKey, CourseSection, Plan } from '../../shared/types'
 import { PlanDetails } from './PlanDetails'
 import { PlanTools, type PlanControls } from './PlanTools'
@@ -32,22 +34,40 @@ function RiskSummary({ summary, diagnosing, onDiagnostics }: Pick<OverviewProps,
   'summary' | 'diagnosing' | 'onDiagnostics'>) {
   const { hard, duplicate, crossCampus, missing } = summary
   if (!diagnosing && !summary.reports.length && !missing) return null
+  const warnings = duplicate + crossCampus + missing
+  const description = [hard && `时间冲突 ${hard}`, duplicate && `同号 ${duplicate}`,
+    crossCampus && `跨校区 ${crossCampus}`, missing && `停开或缺失 ${missing}`].filter(Boolean).join('，')
+  const label = diagnosing ? '返回检索' : description + '，查看诊断'
   return (
     <button className="risks" data-action="diagnostics" onClick={onDiagnostics} aria-expanded={diagnosing}
-      aria-label={diagnosing ? '返回检索' : undefined} title={diagnosing ? '返回检索' : '查看诊断'}>
-      {hard > 0 && <span data-issue="HARD_TIME_CONFLICT"><ClockAlert />时间冲突 {hard}</span>}
-      {duplicate > 0 && <span><Copy />同号 {duplicate}</span>}
-      {crossCampus > 0 && <span><ArrowRightLeft />跨校区 {crossCampus}</span>}
-      {missing > 0 && <span><TriangleAlert />停开或缺失 {missing}</span>}
-      {diagnosing && !summary.reports.length && !missing && '返回检索'}
-      <ChevronRight />
+      aria-label={label} title={label}>
+      {hard > 0 && <span data-issue="HARD_TIME_CONFLICT"><ClockWarningRegular />冲突 {hard}</span>}
+      {warnings > 0 && <span><WarningRegular />预警 {warnings}</span>}
+      {!hard && !warnings && '返回检索'}
     </button>
   )
 }
 
+function PlanStats({ summary }: { summary: PlanSummary }) {
+  const id = useId()
+  const { hours, activeWeek, courseCount, uniqueCredits } = summary
+  const time = activeWeek ? `第 ${activeWeek} 周 ${hours} 节` : `周学时 ${hours} 节`
+  return <>
+    <button className="plan-stats" popoverTarget={id} data-hours={hours} title={time}
+      aria-label={`${courseCount} 门课，${uniqueCredits} 学分，${time}`}>
+      <span>{courseCount} 门课 · </span>{uniqueCredits} 学分
+    </button>
+    <div popover="auto" className="stats-popover" id={id}>
+      <strong>{courseCount} 门课 · {uniqueCredits} 学分</strong>
+      <p>{time}</p>
+    </div>
+  </>
+}
+
+
 interface ShelfProps extends Pick<OverviewProps, 'summary' | 'pending' | 'changePlan' | 'highlight'> {
   preview: boolean
-  inspect: (key: CourseKey) => void
+  inspect: (key: CourseKey, anchor: HTMLElement) => void
 }
 
 function Shelf({ summary, preview, pending, inspect, changePlan, highlight }: ShelfProps) {
@@ -59,7 +79,7 @@ function Shelf({ summary, preview, pending, inspect, changePlan, highlight }: Sh
   if (!preview && !entries.length) return null
   return (
     <section className="plan-shelf" data-preview={preview}>
-      <h3><Inbox size={16} />{summary.missing ? '其他已选' : '无固定排课'}</h3>
+      <h3><MailInboxRegular fontSize={16} />{summary.missing ? '其他已选' : '无固定排课'}</h3>
       {preview ? <span>松手加入无固定排课课程</span> : (
           <ul ref={shelf}>
             {entries.map(({ item, course }) => {
@@ -68,13 +88,13 @@ function Shelf({ summary, preview, pending, inspect, changePlan, highlight }: Sh
               const lit = highlight?.courses.some(c => sectionId(c) === id)
               return (
                 <li key={id} data-plan-course={item.kch + '-' + item.kxh} data-highlighted={!!lit}>
-                  <button data-action="inspect" onClick={() => inspect(item)}
+                  <button data-action="inspect" onClick={event => inspect(item, event.currentTarget)}
                     title={course ? name + ' · 无固定排课时间' : '教务最新数据中已停开'}>
                     {!course && <b>已停开 · </b>}{name} · {item.kxh} 班
                   </button>
                   <button className="icon-button" data-action="remove" disabled={!!pending}
                     aria-label={`移出${name} ${item.kxh} 班`} onClick={() => changePlan(item, 'remove')}>
-                    <X size={14} />
+                    <DismissRegular fontSize={14} />
                   </button>
                 </li>
               )
@@ -90,9 +110,9 @@ export function PlanOverview({
   diagnosing, onDiagnostics, plans, semester, onWeek, managePlan, onAudit, study, collapsed, toggleSearch
 }: OverviewProps) {
   const { isOver, setNodeRef } = useDroppable({ id: planTarget, disabled: !plan || !!pending })
-  const [detail, setDetail] = useState<string | null>(null)
-  const entry = summary.entries.find(e => sectionId(e.item) === detail)
-  const inspect = (key: CourseKey) => setDetail(sectionId(key))
+  const [detail, setDetail] = useState<{ id: string, anchor: HTMLElement } | null>(null)
+  const entry = summary.entries.find(e => sectionId(e.item) === detail?.id)
+  const inspect = (key: CourseKey, anchor: HTMLElement) => setDetail({ id: sectionId(key), anchor })
   const { activeWeek } = summary
   const { blocks, lanesByDay, shelfPreview, offWeek } = useMemo(
     () => layoutTimetable(summary.selected, dragging, activeWeek), [summary.selected, dragging, activeWeek])
@@ -100,42 +120,29 @@ export function PlanOverview({
     b.conflicts.map(c => c.courses[1].kcm + ' ' + c.courses[1].kxh + ' 班')))
   return (
     <aside className="panel overview" aria-label="课表规划工作台" ref={setNodeRef} data-over={isOver}>
-      {plan && <PlanTools plan={plan} plans={plans} semester={semester} bells={bells} summary={summary}
+      {plan ? <PlanTools plan={plan} plans={plans} semester={semester} bells={bells} summary={summary}
         study={study} collapsed={collapsed} toggleSearch={toggleSearch}
-        onWeek={onWeek} managePlan={managePlan} disabled={!!pending || !!dragging} />}
-      <div className="plan-heading" data-health={summary.health}>
-        {dragging ? (
-          <div className="drop-instruction" role="status">
-            <MousePointer2 size={15} /><span>{offWeek
-              ? `该课程在第 ${activeWeek} 周无课，松手仍可加入当前方案`
-              : `${isOver ? '松手加入' : '拖入课表'}《${dragging.kcm}》`}</span>
-            {rivals.size > 0 && <strong>与{[...rivals].join('、')}时间冲突，仍可加入</strong>}
-            <kbd>Esc 取消</kbd>
-          </div>
-        ) : plan ? (
-          <>
-            <div className="plan-stats">
-              <span><b>{summary.courseCount}</b> 门课</span>
-              <span title="同一门课的多个班次只计一次"><b>{summary.uniqueCredits}</b> 学分</span>
-              <span data-hours={summary.hours} title={activeWeek ? `第 ${activeWeek} 周实际上课节数`
-                : '全学期按教学班、星期和节次去重。切换周课表查看实际节数。'}>
-                {activeWeek ? '本周' : '周学时'} <b>{summary.hours}</b> 节
-              </span>
-            </div>
-            {pending && <span role="status">保存中…</span>}
-            {saveFailed && !pending && <span className="save-state" role="alert">未确认保存</span>}
-            <RiskSummary summary={summary} diagnosing={diagnosing} onDiagnostics={onDiagnostics} />
-            {onAudit && <button className="text-button audit-button" data-action="audit-schedule"
-              disabled={!!pending} onClick={onAudit}>核对培养方案<ChevronRight size={14} /></button>}
-          </>
-        ) : <><h2><CalendarDays size={18} />我的课表</h2><span>同步课程后即可排课</span></>}
-      </div>
+        onWeek={onWeek} managePlan={managePlan} disabled={!!pending || !!dragging} onAudit={onAudit}>
+        <div className="plan-heading" data-health={summary.health}>
+          <PlanStats summary={summary} />
+          <RiskSummary summary={summary} diagnosing={diagnosing} onDiagnostics={onDiagnostics} />
+        </div>
+      </PlanTools> : <div className="plan-heading empty-plan"><h2><CalendarMonthRegular fontSize={19} />我的课表</h2></div>}
+      {pending && <span className="sr-only" role="status">保存中…</span>}
+      {saveFailed && !pending && <span className="save-state" role="alert">未确认保存</span>}
+      {dragging && <div className="drop-instruction" role="status">
+        <CursorRegular fontSize={17} /><span>{offWeek
+          ? `该课程在第 ${activeWeek} 周无课，松手仍可加入当前方案`
+          : `${isOver ? '松手加入' : '拖入课表'}《${dragging.kcm}》`}</span>
+        {rivals.size > 0 && <strong>与{[...rivals].join('、')}时间冲突，仍可加入</strong>}
+        <kbd>Esc 取消</kbd>
+      </div>}
       <TimetableGrid study={study} activeWeek={activeWeek} blocks={blocks} lanesByDay={lanesByDay} bells={bells}
         inspect={inspect} highlight={highlight} />
       <Shelf summary={summary} inspect={inspect} changePlan={changePlan}
         highlight={highlight} pending={pending} preview={shelfPreview} />
       {entry && (
-        <PlanDetails study={study} entry={entry} bells={bells} reports={summary.reports} pending={pending}
+        <PlanDetails anchor={detail?.anchor} study={study} entry={entry} bells={bells} reports={summary.reports} pending={pending}
           onClose={() => setDetail(null)}
           onAlternatives={onAlternatives && (code => { setDetail(null); onAlternatives(code) })}
           onRemove={() => { setDetail(null); changePlan(entry.item, 'remove') }} />

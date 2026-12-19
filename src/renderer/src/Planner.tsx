@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { DndContext, PointerSensor, pointerWithin, useSensor, useSensors } from '@dnd-kit/core'
-import { BookOpen, CalendarDays, UserRound } from 'lucide-react'
+import { BookOpenRegular } from '@fluentui/react-icons/headless/svg/book-open'
+import { CalendarMonthRegular } from '@fluentui/react-icons/headless/svg/calendar-month'
+import { PersonRegular } from '@fluentui/react-icons/headless/svg/person'
 import { parseAcademicTerm } from '../../shared/academicTerm'
 import { studyContext } from '../../shared/scheduleReview'
 import { plannedSections } from '../../shared/sectionCatalog'
@@ -84,16 +86,17 @@ export function Planner({ data, access, training, pending, changePlan, managePla
               pending={pending} changePlan={changePlan} />
           ) : !diagnosing && (
             <section className="panel onboarding h-full" aria-label="课程列表">
-              <div className="empty-icon"><BookOpen size={30} /></div>
+              <div className="empty-icon"><BookOpenRegular fontSize={30} /></div>
               <h2>课程列表</h2>
               <p>{authenticated ? '选择学期后查看培养方案内的开课班次。' : '登录后选择学期，查看培养方案内的课程。'}</p>
               <button className={primary + ' mt-2'} onClick={onSetup} disabled={!!pending}>
-                {authenticated ? <><CalendarDays size={16} />选择当前学期</> : <><UserRound size={16} />连接教务账号</>}
+                {authenticated ? <><CalendarMonthRegular fontSize={16} />选择当前学期</> : <><PersonRegular fontSize={16} />连接教务账号</>}
               </button>
             </section>
           )}
           {diagnosing && <Diagnostics reports={summary.reports} activeWeek={activeWeek} missing={summary.missing}
-            bells={bells} onHighlight={setHighlight}
+            bells={bells} catalog={catalog} onHighlight={setHighlight}
+            onAlternatives={candidates ? showAlternatives : undefined}
             onClose={closeDiagnostics} />}
         </div>
         <PlanOverview collapsed={collapsed} study={study}
