@@ -86,6 +86,8 @@ export async function renderPoster(semester: Semester, plan: Plan, bells: BellPe
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('方案文件：无法创建课表画布。')
+  // 用户刚启动就导出时，画布也要用最终字体测量换行。
+  await Promise.allSettled([400, 600, 700].map(weight => document.fonts.load(font(16, weight), '课表')))
   const { width, height, title, top, cards, columns, rows, notes } = measurePoster(ctx, plan, summary, theme, study)
   // 在分配像素缓冲区前与主进程的 PNG 上限对齐。
   if (Math.max(width, height) * scale > 12000 || width * height * scale ** 2 > 32_000_000) {

@@ -28,26 +28,34 @@ async function waitFor(check, label, timeout = 12000) {
 
 async function prepare(temp) {
   const { packComponent, verifyDirectory } = await import('./update-format.mjs')
-  const release = resolve(import.meta.dirname, '../release')
+  const { releaseDir, installer } = await import('./release-files.mjs')
   const install = join(temp, product)
   const app = join(install, 'resources', 'app')
-  const archive = join(release, `${product}-v${current}-win-x64.zip`)
-  execFileSync('tar.exe', ['-xf', archive, '-C', temp], { windowsHide: true })
-  // 检查实际解压结果，包括改名的 EXE 和 locales 下的语言包。
+  execFileSync(join(releaseDir, installer), ['/S', '/TESTINSTALL', '/D=' + install], {
+    windowsHide: true, windowsVerbatimArguments: true, timeout: 120000
+  })
+  // 检查实际安装结果，包括改名的 EXE 和 locales 下的语言包。
   for (const entry of readdirSync(install, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue
     const path = join(entry.parentPath, entry.name)
-    assert.ok(statSync(path).mtime.getUTCFullYear() > 1980, '免安装包文件时间异常：' + relative(install, path))
+    assert.ok(statSync(path).mtime.getUTCFullYear() > 1980, '安装文件时间异常：' + relative(install, path))
   }
   const packaged = json(join(app, 'package.json'))
   assert.equal(packaged.productName, product)
   assert.equal(packaged.version, current)
   assert.equal(packaged.main, './launch.mjs')
   const manifest = readFileSync(join(app, 'update.json'))
+  assert.deepEqual(manifest, readFileSync(join(releaseDir, 'update.json')))
+  assert.deepEqual(readFileSync(join(app, 'update.json.sig')), readFileSync(join(releaseDir, 'update.json.sig')))
   const publicPem = readFileSync(join(app, 'update-public.pem'))
   const trusted = createPublicKey(readFileSync(resolve(import.meta.dirname, '../update-public.pem')))
   assert.ok(trusted.equals(createPublicKey(publicPem)), '正式包公钥与项目不一致')
   const base = verifyDirectory(app, current, trusted, read(join(install, 'version')).trim())
+  for (const [part, descriptor] of Object.entries(base.components)) {
+    const packed = packComponent(join(app, 'out', part))
+    assert.deepEqual(packed.descriptor, descriptor)
+    assert.deepEqual(packed.bytes, readFileSync(join(releaseDir, part + '.gz')))
+  }
 
   // 仅更换临时副本的信任根。真实更新包和签名私钥都不参与模拟发布。
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
@@ -161,6 +169,8 @@ async function instrument() {
     }
     assert.equal(relative(file('profile'), app.getPath('userData')), '')
     await waitFor(() => run(`!!document.querySelector('[data-state="ready"]')`), '界面加载')
+    assert.equal(await run(`document.fonts.load('400 14px "HarmonyOS Sans SC"', '课表')
+      .then(faces => faces.some(face => face.status === 'loaded'))`), true, '安装或更新后未能离线加载内嵌字体')
     assert.equal(await run('window.api.getAppVersion()'), initial ? current : next)
     if (initial) {
       assert.ok(!existsSync(active))

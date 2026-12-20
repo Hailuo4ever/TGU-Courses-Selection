@@ -93,7 +93,7 @@ export class Updater {
 
   private run(operation: () => Promise<UpdateState>): Promise<UpdateState> {
     this.task = operation().catch(reason => error(reason instanceof UpdateError ? reason.message :
-      '无法写入更新。请将免安装版解压到可写目录，并检查可用空间。')).then(state => {
+      '无法写入更新。请检查安装目录的写入权限和磁盘可用空间。')).then(state => {
       this.state = state
       this.controller = undefined
       this.task = undefined
@@ -108,7 +108,7 @@ export class Updater {
     return this.run(async () => {
       this.candidate = undefined
       if (!this.publicKey || !repositoryUrl || !existsSync(join(this.config.root, 'launch.mjs'))) {
-        return error('当前构建不支持组件更新，请使用官方 Windows 免安装版。')
+        return error('当前构建不支持组件更新，请使用 GitHub 发布的 Windows 安装器。')
       }
       const [bytes, signature] = await Promise.all([
         download(this.config, 'latest/download/update.json', 256 * 1024),

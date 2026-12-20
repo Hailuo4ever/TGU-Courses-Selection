@@ -3,7 +3,7 @@
   "productName": "TGU-Courses-Selection",
   "author": "Hailuo",
   "githubUrl": "https://github.com/Hailuo4ever/TGU-Courses-Selection",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "main": "./out/main/index.js",
@@ -20,7 +20,8 @@
     "smoke": "node scripts/smoke.mjs",
     "smoke:update": "node scripts/smoke-update.mjs",
     "update:keygen": "node scripts/update-keygen.mjs",
-    "package:win": "pnpm build && node scripts/package-win.mjs"
+    "package:win": "pnpm build && node scripts/package-win.mjs",
+    "release:draft": "pnpm smoke:update && node scripts/release-draft.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",

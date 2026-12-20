@@ -9,6 +9,7 @@ import type { BellPeriod, CourseSection, Semester, SessionStatus, TrainingPlan }
 import { StudyWorkspace } from '../StudyWorkspace'
 import type { ManagePlan, SaveSchedule } from '../plans'
 import { AccountDialog } from './AccountDialog'
+import { RepositoryLink } from './RepositoryLink'
 import { Appearance } from '../Appearance'
 import { SyncButton } from './SyncButton'
 import { UpdateButton } from './UpdateButton'
@@ -162,6 +163,7 @@ export function WorkspaceViews({ semester, courses, bells, disabled, onSynced, m
           onSave={saveSchedule} onFetch={() => setAccount('training')} />
       </div>
       <div className={view === 'planner' ? 'contents' : 'hidden'}>{children(snapshot?.plan ?? null, generation, access)}</div>
+      <RepositoryLink />
     </>
   )
 }

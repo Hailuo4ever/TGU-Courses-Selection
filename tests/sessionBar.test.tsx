@@ -1,7 +1,9 @@
+import { load } from 'cheerio'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { githubUrl } from '../package.json'
 import { AccountDialog } from '../src/renderer/src/session/AccountDialog'
-import { SessionBar } from '../src/renderer/src/session/SessionBar'
+import { SessionBar, WorkspaceViews } from '../src/renderer/src/session/SessionBar'
 import { SemesterPicker } from '../src/renderer/src/session/SyncButton'
 import { UpdateDialog } from '../src/renderer/src/session/UpdateButton'
 import { observeSync, progressPercent, sessionIssue, trainingPlanSummary } from '../src/renderer/src/session/sync'
@@ -9,6 +11,29 @@ import type { SyncProgress, TrainingPlan } from '../src/shared/types'
 import type { UpdateInfo, UpdateState } from '../src/shared/updates'
 
 describe('教务同步栏', () => {
+  const semester = {
+    zxjxjhh: '2026-2027-1-1', zxjxjhm: '2026-2027学年秋', total_courses: 2725,
+    is_current: true, synced_at: '2026-12-16T03:17:00.000Z'
+  }
+
+  it('培养方案和排课工作台共用底部仓库链接，无需登录即可在浏览器打开', () => {
+    for (const current of [null, semester]) {
+      const $ = load(renderToStaticMarkup(
+        <div className="workbench">
+          <WorkspaceViews semester={current} courses={[]} bells={[]} onSynced={vi.fn()} managePlan={vi.fn()}>
+            {() => <main className="workspace" />}
+          </WorkspaceViews>
+        </div>
+      ))
+      const link = $('.workbench > a.repository-link')
+      expect(link).toHaveLength(1)
+      expect(link.text()).toBe('GitHub')
+      expect(link.attr('href')).toBe(githubUrl)
+      expect(link.attr('target')).toBe('_blank')
+      expect(link.attr('rel')).toBe('noopener noreferrer')
+    }
+  })
+
   it('未登录只展示本地课表学期，登录后要求手动选择，确认后可再切换', () => {
     const props = { view: 'planner' as const, session: null, onConnect: vi.fn(), onView: vi.fn(),
       currentTerm: null, onChoose: vi.fn() }
@@ -17,10 +42,6 @@ describe('教务同步栏', () => {
     expect(empty).toContain('连接教务账号')
     expect(empty).toContain('aria-label="检查更新"')
     expect(empty).not.toContain('data-update-state')
-    const semester = {
-      zxjxjhh: '2026-2027-1-1', zxjxjhm: '2026-2027学年秋', total_courses: 2725,
-      is_current: true, synced_at: '2026-12-16T03:17:00.000Z'
-    }
     const cache = renderToStaticMarkup(<SessionBar semester={semester} {...props} />)
     expect(cache).toContain(semester.zxjxjhm)
     expect(cache).toContain(semester.synced_at)

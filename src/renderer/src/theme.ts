@@ -2,8 +2,8 @@ import type { StudyContext } from '../../shared/scheduleReview'
 import type { CourseSection } from '../../shared/types'
 
 export const defaultColor = '#11764F'
-// DOM、打印画布使用同一套系统字库和冲突标记。缺少鸿蒙字体时可离线回退。
-export const uiFont = '"HarmonyOS Sans", "HarmonyOS Sans SC", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif'
+// 界面和导出画布优先使用随应用分发的字体。
+export const uiFont = '"HarmonyOS Sans SC", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif'
 export const conflictPalette = { ink: '#b51231', fill: '#fff0f2', accent: '#d32b48' }
 export type CourseTone = 'required' | 'limited' | 'elective' | 'general' | 'unknown'
 

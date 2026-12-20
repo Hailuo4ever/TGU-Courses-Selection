@@ -1,14 +1,15 @@
 import { execFileSync } from 'node:child_process'
-import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto'
+import { createPrivateKey, createPublicKey, sign } from 'node:crypto'
 import {
-  copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync,
+  copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync,
   readFileSync, renameSync, statSync, utimesSync, writeFileSync
 } from 'node:fs'
 import { cp, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import electron from 'electron'
 import pkg from '../package.json' with { type: 'json' }
+import { assets as releaseFiles, installer, releaseDir, tag } from './release-files.mjs'
 import { componentNames, packComponent, verifyManifest } from './update-format.mjs'
 
 if (process.platform !== 'win32' || process.arch !== 'x64') {
@@ -18,7 +19,6 @@ const root = resolve(import.meta.dirname, '..')
 const runtime = dirname(electron)
 const electronVersion = readFileSync(join(runtime, 'version'), 'utf8').trim()
 const { name, productName, version, author, type, main } = pkg
-const filename = `${productName}-v${version}-win-x64.zip`
 
 function getSigningKey() {
   const path = process.env.TGU_UPDATE_KEY || join(homedir(), '.tgu-courses-selection', 'update-private.pem')
@@ -33,8 +33,8 @@ function getSigningKey() {
 
 const key = getSigningKey()
 // 无密钥的源码构建不覆盖已有正式发布文件，也不加载需要签名的启动器。
-const release = join(root, 'release', key ? '' : 'unsigned')
-if (!key) console.warn('未配置更新签名私钥，仅生成不支持组件更新的免安装包，见 release/unsigned。')
+const release = key ? releaseDir : join(root, 'release', 'unsigned', tag)
+if (!key) console.warn('未配置更新签名私钥，仅生成不支持组件更新的本地安装器，见 release/unsigned。')
 mkdirSync(release, { recursive: true })
 const staging = mkdtempSync(join(release, '.pack-'))
 const assets = join(staging, 'assets')
@@ -64,12 +64,21 @@ function createUpdates(app, privateKey) {
   }
 }
 
-async function archive() {
-  const path = join(assets, filename)
-  execFileSync('tar.exe', ['-a', '-cf', path, '-C', staging, productName], { windowsHide: true })
-  const hash = createHash('sha256')
-  for await (const chunk of createReadStream(path)) hash.update(chunk)
-  writeFileSync(path + '.sha256', `${hash.digest('hex')}  ${filename}\n`)
+function buildInstaller(target) {
+  // 卸载时逐项删除本次安装的文件，再自下而上移除空目录，保留用户另存的文件。
+  const commands = readdirSync(target, { recursive: true, withFileTypes: true }).map(entry => {
+    const path = relative(target, join(entry.parentPath, entry.name))
+    if (/[$"!\r\n]/.test(path)) throw new Error('安装文件名不受支持：' + path)
+    return { path, action: entry.isDirectory() ? 'RMDir' : 'Delete' }
+  }).sort((a, b) => b.path.length - a.path.length)
+  writeFileSync(join(staging, 'remove-files.nsh'),
+    commands.map(file => `${file.action} "$INSTDIR\\${file.path}"`).join('\r\n') + '\r\n')
+  execFileSync(process.env.MAKENSIS || 'makensis.exe', [
+    '/V3', '/INPUTCHARSET', 'UTF8',
+    '/DPRODUCT=' + productName, '/DVERSION=' + version, '/DAUTHOR=' + author,
+    '/DSOURCE=' + target, '/DOUTPUT=' + join(assets, installer),
+    join(import.meta.dirname, 'installer.nsi')
+  ], { windowsHide: true, stdio: 'inherit' })
 }
 
 try {
@@ -101,9 +110,9 @@ try {
   }
   copyFileSync(join(root, 'node_modules/tailwindcss/LICENSE'), join(target, 'LICENSE.tailwindcss'))
   if (key) createUpdates(app, key)
-  await archive()
+  buildInstaller(target)
   // 所有文件均成功生成后再替换发布附件。
-  for (const file of readdirSync(assets)) {
+  for (const file of key ? releaseFiles : [installer]) {
     renameSync(join(assets, file), join(release, file))
     console.log(join(release, file))
   }

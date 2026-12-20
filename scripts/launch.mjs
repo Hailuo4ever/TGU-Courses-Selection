@@ -1,4 +1,4 @@
-// 启动器随免安装版固定分发。更新只写入新的版本目录，绝不覆盖正在运行的文件。
+// 启动器随安装器分发。组件更新只写入新的版本目录，绝不覆盖正在运行的文件。
 import { app, BrowserWindow, dialog } from 'electron'
 import { existsSync, lstatSync, readFileSync, renameSync, unlinkSync } from 'node:fs'
 import { rm } from 'node:fs/promises'

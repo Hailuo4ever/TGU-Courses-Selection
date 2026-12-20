@@ -58,7 +58,7 @@ export function UpdateDialog({ state, version, cancelling, onAction, onClose }: 
         </div>
       </div>
       {status === 'error' && <p role="alert" className="dialog-alert">{state.message}</p>}
-      {status === 'incompatible' && <p>请下载新版 Windows 免安装包，退出应用后解压到新文件夹。已保存的课表会保留。</p>}
+      {status === 'incompatible' && <p>请下载新版 Windows 安装器，退出应用后运行安装器。已保存的课表会保留。</p>}
       {status === 'available' && <>
         {state.info.notes && <p className="max-h-32 overflow-y-auto leading-6 whitespace-pre-wrap wrap-anywhere">{state.info.notes}</p>}
         <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 rounded-md bg-(--soft) p-3 tabular-nums">

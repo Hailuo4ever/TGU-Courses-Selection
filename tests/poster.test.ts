@@ -39,7 +39,7 @@ function mockCanvas() {
     width: 0, height: 0, getContext: vi.fn((): typeof ctx | null => ctx),
     toBlob: vi.fn((done: BlobCallback, type: string) => done(new Blob([new Uint8Array([137, 80, 78, 71])], { type })))
   }
-  vi.stubGlobal('document', { createElement: () => canvas })
+  vi.stubGlobal('document', { createElement: () => canvas, fonts: { load: vi.fn(async () => []) } })
   return { ctx, canvas, labels, boxes, text: () => labels.map(l => l.value).join('') }
 }
 
@@ -50,6 +50,9 @@ describe('离线课表海报', () => {
     const { ctx, canvas, text, labels, boxes } = mockCanvas()
     const online = { ...language, kch: '002', kxh: '01', kcm: '线上课', slots: [], has_schedule: false }
     const bytes = await renderPoster(semester, plan, bells, summary([language, online], null, true))
+    for (const weight of [400, 600, 700]) {
+      expect(document.fonts.load).toHaveBeenCalledWith(expect.stringContaining(`${weight} 16px "HarmonyOS Sans SC"`), '课表')
+    }
     expect(bytes).toEqual(new Uint8Array([137, 80, 78, 71]))
     expect(canvas.toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/png')
     expect(ctx.scale).toHaveBeenCalledWith(2, 2)

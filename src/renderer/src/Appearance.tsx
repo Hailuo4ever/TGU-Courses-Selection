@@ -91,6 +91,7 @@ export function Appearance() {
             })}
           </div>
         </fieldset>
+        <p className="flex justify-between">界面与课表字体<span>HarmonyOS Sans SC</span></p>
         {failed && <p role="alert">无法保存外观偏好，关闭后将恢复先前的颜色。</p>}
         <footer className="dialog-actions">
           <button type="button" className="text-button" data-action="theme-reset" onClick={() => change(defaultColor)}>

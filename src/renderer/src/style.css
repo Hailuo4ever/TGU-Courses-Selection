@@ -8,6 +8,25 @@
 @import "./sections.css";
 @import "./review.css";
 
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  src: url("/fonts/HarmonyOS_Sans_SC_Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  src: url("/fonts/HarmonyOS_Sans_SC_Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "HarmonyOS Sans SC";
+  src: url("/fonts/HarmonyOS_Sans_SC_Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   --gutter: clamp(12px, 1.2vw, 22px);
   --gap: clamp(10px, 1vw, 16px);
@@ -178,3 +197,18 @@ code, kbd { font-family: inherit; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+.workbench:has(> .repository-link) :is(.workspace, .study-workspace) { padding-bottom: 0; }
+.workbench > .repository-link {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  margin: 4px var(--gutter);
+  height: 24px;
+  font-size: 13px;
+  color: var(--muted);
+  border-radius: 4px;
+}
+.workbench > .repository-link:hover { color: var(--brand); text-decoration: underline; }

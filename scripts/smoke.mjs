@@ -39,7 +39,20 @@ async function inspectPage(waitFor) {
     window.api.listCourses(), window.api.cancelSync()
   ])
   await waitFor(() => document.querySelector('[data-state="ready"]'), '本地空库初始化')
+  const link = document.querySelector('.workbench > .repository-link')
+  const rect = link.getBoundingClientRect()
+  if (rect.left < 0 || rect.left > 30 || rect.bottom > innerHeight || rect.top < innerHeight - 42 ||
+    document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.closest('a') !== link) {
+    throw new Error('左下角仓库链接不可点击')
+  }
+  for (const weight of [400, 500, 700]) {
+    const faces = await document.fonts.load(weight + ' 14px "HarmonyOS Sans SC"', '课表')
+    if (!faces.some(face => face.status === 'loaded' && face.weight === String(weight))) {
+      throw new Error('内嵌字体未加载：' + weight)
+    }
+  }
   return {
+    repository: link.href,
     health, plans, items, semester, dictionaries, periods: bells.length, courses, cancelled,
     heading: document.querySelector('h1')?.innerText,
     appearance: !!document.querySelector('header [data-action="appearance"]'),
@@ -1468,6 +1481,16 @@ async function checkWindow() {
       console.log('Page loaded')
       try {
         const result = await runInPage(page, inspectPage)
+        assert.equal(result.repository, pkg.githubUrl)
+        const opened = []
+        const openExternal = electron.shell.openExternal
+        try {
+          electron.shell.openExternal = async url => { opened.push(url) }
+          await page.executeJavaScript("document.querySelector('.workbench > .repository-link').click()")
+          assert.deepEqual(opened, [pkg.githubUrl])
+        } finally {
+          electron.shell.openExternal = openExternal
+        }
         assert.equal(offline.requests(), 0, '空库启动不应自动访问教务')
         assert.equal(result.isolated, true)
         assert.deepEqual(result.methods, [

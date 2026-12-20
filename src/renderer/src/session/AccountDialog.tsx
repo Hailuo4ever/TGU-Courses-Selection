@@ -1,12 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { ArrowSyncRegular } from '@fluentui/react-icons/headless/svg/arrow-sync'
-import { CodeRegular } from '@fluentui/react-icons/headless/svg/code'
 import { OpenRegular } from '@fluentui/react-icons/headless/svg/open'
 import { SignOutRegular } from '@fluentui/react-icons/headless/svg/sign-out'
 import { SpinnerIosRegular } from '@fluentui/react-icons/headless/svg/spinner-ios'
 import type { SessionStatus, TrainingPlan } from '../../../shared/types'
-import { repositoryUrl } from '../../../shared/branding'
 import { Dialog, primary, secondary } from './Dialog'
+import { RepositoryLink } from './RepositoryLink'
 import { sessionIssue, trainingPlanSummary } from './sync'
 
 interface AccountDialogProps {
@@ -149,9 +148,7 @@ export function AccountDialog({ session, onChange, onClose, onPlan }: AccountDia
               data-action="check-session" disabled={!!busy} onClick={() => run('getSessionStatus')}>
               <ArrowSyncRegular fontSize={14} />检测当前会话
             </button>
-            {repositoryUrl && <a href={repositoryUrl} target="_blank" rel="noopener noreferrer">
-              <CodeRegular fontSize={14} />GitHub
-            </a>}
+            <RepositoryLink />
             <button className="text-button"
               data-action="logout" disabled={!!busy} onClick={() => run('logout')}>
               <SignOutRegular fontSize={14} />注销本地会话

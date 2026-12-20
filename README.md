@@ -1,10 +1,12 @@
 # TGU-Courses-Selection
 
-[下载 Windows x64 免安装版](https://github.com/Hailuo4ever/TGU-Courses-Selection/releases/latest)
+[下载 Windows x64 安装器](https://github.com/Hailuo4ever/TGU-Courses-Selection/releases/latest)
 
-**首次使用**　下载完整的 `win-x64.zip`，解压到可写文件夹，双击 `TGU-Courses-Selection.exe`。
+**首次使用**　只需下载以 `-setup.exe` 结尾的安装器，双击安装后即可从开始菜单打开应用。其余附件供应用内更新使用。
 
-**更新应用**　点击右上角调色板旁的“检查更新”，确认更新内容和下载大小后点击“下载更新”。下载完成可立即重启，也可以下次打开时生效。普通更新只下载有变化的组件。运行环境不兼容时，请按提示下载新版完整包并解压到新文件夹。同一 Windows 账户下会继续使用已保存的本地课表。
+**更新应用**　点击右上角调色板旁的“检查更新”，确认更新内容和下载大小后点击“下载更新”。下载完成可立即重启，也可以下次打开时生效。普通更新只下载有变化的组件。使用 v0.4.x 免安装版也可继续在原目录更新。需要更换运行环境或改用安装版时，退出旧版，运行新版安装器。同一 Windows 账户下会继续使用已保存的本地课表。
+
+点击应用左下角的 **GitHub** 可在默认浏览器中打开项目仓库。
 
 ![课程检索与全学期课表](docs/screenshots/planner.png)
 
@@ -31,7 +33,7 @@
 
 ## 界面字体
 
-工作台、培养方案和导出的 PNG 优先使用系统中安装的 HarmonyOS Sans 和 HarmonyOS Sans SC，未安装时自动使用系统字体。
+工作台、培养方案和导出的 PNG 使用应用内置的 HarmonyOS Sans SC，无需联网或安装系统字体。字体来自[华为开发者联盟](https://developer.huawei.com/consumer/cn/design/resource-V1/)，随应用保留[原版字体许可](src/renderer/public/fonts/LICENSE.txt)。
 
 ## 本地运行依赖
 
