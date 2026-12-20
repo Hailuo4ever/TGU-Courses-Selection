@@ -45,6 +45,8 @@
 .picker-index nav button { justify-content: center; flex: 1; font-size: 14px; }
 .picker-index .study-search { margin: 0 var(--study-pad); flex: none; }
 .picker-index .study-search:first-child { margin-top: var(--study-pad); }
+.picker-electives { padding: 0 var(--study-pad) 12px; font-size: 13px; }
+.picker-electives b { color: var(--brand); font-weight: 600; }
 .picker-count { padding: 14px var(--study-pad); font-size: 14px; border-bottom: 1px solid var(--edge); }
 .picker-count, .picker-heading, .picker-tools { justify-content: space-between; gap: 10px; }
 .picker-grid label:has(input[type=checkbox]) { cursor: pointer; flex: none; gap: 7px; }

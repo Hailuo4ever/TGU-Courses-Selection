@@ -1062,9 +1062,74 @@ function readAllPlans(page) {
   )))
 }
 
+async function checkElectives(page) {
+  await runInPlanner(page, async ({ waitFor, find, action, click }) => {
+    click('study')
+    await waitFor(() => action('study').getAttribute('aria-pressed') === 'true' &&
+      find('input[aria-label="选择培养方案 JSON"]'), '打开培养方案')
+    // Replace the fetched plan with a smaller one via the actual local-file importer.
+    const snapshot = {
+      name: '2025级示例专业', reportedCourseCount: 11, reportedCredits: 22, guidance: null,
+      groups: [{
+        id: '0', name: '示例课组', parentId: null, minimumCredits: 11, passedCredits: 0,
+        studiedCount: 0, passedCount: 0, failedCount: 0, unstudiedRequiredCount: 3, completed: false
+      }],
+      termMinimums: [{ termName: '2026-2027学年春', minimumCredits: 5 }],
+      courses: [
+        ['11610123', '高级语言程序设计', 3, '必修'], ['11610503', '数据库原理及应用', 3, '必修'],
+        ['11210010', '高等数学（上）', 5, '必修'], ['00130293', '中国古典文学导读', 2, '任选']
+      ].map(([kch, kcm, xf, attribute]) => ({
+        kch, kcm, xf, attribute, groupId: '0', termName: '2026-2027学年秋', status: '尚未修读'
+      }))
+    }
+    // Five passed courses cover only four areas. One local section can fill the missing area.
+    const general = {
+      id: 'public', name: '公共选修课', parentId: null, minimumCredits: 0, passedCredits: null,
+      studiedCount: null, passedCount: null, failedCount: null, unstudiedRequiredCount: null, completed: null
+    }
+    snapshot.groups.push(general)
+    const areas = ['人文艺术与中华文化传承', '社会科学与公共责任', '科学探索与生命教育', '工程技术与可持续发展', '国际事务与全球视野']
+    areas.forEach((name, i) => snapshot.groups.push({ ...general, id: 'area' + i, parentId: general.id, name }))
+    const electives = [
+      [0, '中国绘画赏析'], [0, '古典音乐鉴赏'], [1, '社会调查方法'], [3, '绿色建筑'], [4, '国际关系概论'],
+      [2, '天文学入门', '已修读未及格'], [2, '人工智能导论', '尚未修读', '11610328', 3]
+    ]
+    electives.forEach(([area, kcm, status = '已修读及格', kch, xf = 1], i) => snapshot.courses.push({
+      kch: kch ?? 'GE0' + i, kcm, status, xf, groupId: 'area' + area, termName: null, attribute: null
+    }))
+    const files = new DataTransfer()
+    files.items.add(new File([JSON.stringify(snapshot)], 'study.json', { type: 'application/json' }))
+    const input = find('input[aria-label="选择培养方案 JSON"]')
+    input.files = files.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    await waitFor(() => find('[data-study-course="11610123"]') && action('sections'), '读入同学期培养方案')
+    find('[data-term=""]').click()
+    await waitFor(() => find('.elective-progress')?.textContent.includes('4 / 5') &&
+      find('.elective-progress').textContent.includes('还差 1 个方面') && find('[data-study-course="11610328"]'),
+    '公选课通过五门，覆盖四个方面')
+  })
+  await captureWorkbench(page, 'smoke-electives')
+  await captureMinimum(page, 'smoke-electives-min', '.study-panels, .study-toolbar, .elective-progress')
+  await runInPlanner(page, async ({ waitFor, find, all }) => {
+    const science = () => find('.elective-progress button[data-area="科学探索与生命教育"]')
+    const onlyScience = () => all('[data-study-course]').length === 2 &&
+      find('[data-study-course="GE05"]') && find('[data-study-course="11610328"]')
+    science().click()
+    await waitFor(onlyScience, '按方面筛选公选课')
+    science().click()
+    await waitFor(() => all('[data-study-course]').length === 7, '再次点击方面恢复全部公选课')
+    find('.study-filters input').click()
+    await waitFor(() => onlyScience() && find('.elective-progress').textContent.includes('4 / 5') &&
+      find('.elective-progress').textContent.includes('还差 1 个方面'), '隐藏已通过不改变公选课进度')
+    find('[data-term="2026-2027学年秋"]').click()
+    await waitFor(() => find('[data-study-course="11610123"]') && !find('.elective-progress'), '回到正常学期')
+  })
+}
+
 async function checkSectionPicker(page, offline) {
   const requests = offline.requests()
   const saved = await readAllPlans(page)
+  await checkElectives(page)
   await runInPage(page, async waitFor => {
     const find = selector => document.querySelector(selector)
     const action = name => find(`[data-action="${name}"]`)
@@ -1079,31 +1144,17 @@ async function checkSectionPicker(page, offline) {
       if (state !== 'available' && button && !button.disabled) throw new Error('不应允许固定 ' + key)
     }
 
-    action('study').click()
-    await waitFor(() => action('study').getAttribute('aria-pressed') === 'true' &&
-      find('input[aria-label="选择培养方案 JSON"]'), '打开培养方案')
-    // Replace the fetched plan with a smaller one via the actual local-file importer.
-    const snapshot = {
-      name: '2025级示例专业', reportedCourseCount: 4, reportedCredits: 13, guidance: null,
-      groups: [{
-        id: '0', name: '示例课组', parentId: null, minimumCredits: 11, passedCredits: 0,
-        studiedCount: 0, passedCount: 0, failedCount: 0, unstudiedRequiredCount: 3, completed: false
-      }],
-      termMinimums: [{ termName: '2026-2027学年春', minimumCredits: 5 }],
-      courses: [
-        ['11610123', '高级语言程序设计', 3, '必修'], ['11610503', '数据库原理及应用', 3, '必修'],
-        ['11210010', '高等数学（上）', 5, '必修'], ['00130293', '中国古典文学导读', 2, '任选']
-      ].map(([kch, kcm, xf, attribute]) => ({
-        kch, kcm, xf, attribute, groupId: '0', termName: '2026-2027学年秋', status: '尚未修读'
-      }))
-    }
-    const files = new DataTransfer()
-    files.items.add(new File([JSON.stringify(snapshot)], 'study.json', { type: 'application/json' }))
-    const input = find('input[aria-label="选择培养方案 JSON"]')
-    input.files = files.files
-    input.dispatchEvent(new Event('change', { bubbles: true }))
-    await waitFor(() => find('[data-study-course="11610123"]') && action('sections'), '读入同学期培养方案')
     action('sections').click()
+    await waitFor(() => find('.picker-index nav'), '未指定学期选班入口')
+    find('.picker-index nav button:last-child').click()
+    await waitFor(() => find('.picker-electives')?.textContent.includes('4 / 5') &&
+      course('11610328')?.textContent.includes('科学探索与生命教育'), '公选课方面和已通过进度')
+    await inspect('11610328', '11610328-01', 'available')
+    action('pin-course').click()
+    await waitFor(() => find('.picker-electives').textContent.includes('预计 5 / 5'), '固定未覆盖方面的公选课')
+    action('clear-pins').click()
+    await waitFor(() => !pin('11610328') && !find('.picker-electives').textContent.includes('预计'), '解除固定恢复进度')
+    find('.picker-index nav button:first-child').click()
     await inspect('11610123', '11610123-04', 'available')
     action('pin-course').click()
     await waitFor(() => pin('11610123') && section('11610123-01')?.dataset.state === 'available' &&
@@ -1153,7 +1204,8 @@ async function checkSectionPicker(page, offline) {
     await waitFor(() => find('.study-panels [data-study-course="11610123"]'), '回到培养方案')
     action('planner').click()
     await waitFor(() => action('planner').getAttribute('aria-pressed') === 'true' &&
-      document.querySelectorAll('[data-course]').length === 5 && !find('[data-course="00130292-01"]'),
+      document.querySelectorAll('[data-course]').length === 6 && find('[data-course="11610328-01"]') &&
+      !find('[data-course="00130292-01"]'),
     '回到排课工作台并按新打开的培养方案刷新列表')
   })
   assert.deepEqual(await readAllPlans(page), saved, '解除固定后所有课表方案与条目保持原样')

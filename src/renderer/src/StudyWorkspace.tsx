@@ -11,8 +11,8 @@ import { InfoRegular } from '@fluentui/react-icons/headless/svg/info'
 import { LayerRegular } from '@fluentui/react-icons/headless/svg/layer'
 import { SearchRegular } from '@fluentui/react-icons/headless/svg/search'
 import { calendarTerm, cohortFromName, gradeLabel, parseAcademicTerm } from '../../shared/academicTerm'
-import { studyContext } from '../../shared/scheduleReview'
-import type { SectionCatalog } from '../../shared/sectionCatalog'
+import { requiredAreas, type PublicElectives } from '../../shared/publicElectives'
+import { studyContext, type StudyContext } from '../../shared/scheduleReview'
 import type { Pins } from '../../shared/sectionOptions'
 import { groupRequirements, initialStudyTerm, studyOutline, studyTerms, type StudyCourse } from '../../shared/studyPlan'
 import { parseTrainingSnapshot } from '../../shared/trainingSnapshot'
@@ -115,7 +115,7 @@ export function StudyPlanView({ plan, semester, useCurrentTerm, actions, courses
   })
   const [picking, setPicking] = useState<string | null>(null)
   const study = useMemo(() => studyContext(plan, term, semester, courses), [plan, term, semester, courses])
-  const { outline, catalog } = study
+  const { catalog } = study
   const version = JSON.stringify([semester?.zxjxjhh, semester?.synced_at])
   const [held, setHeld] = useState<{ version: string, pins: Pins } | null>(null)
   const pins = catalog.status === 'ready' && held?.version === version ? held.pins : emptyPins
@@ -166,8 +166,7 @@ export function StudyPlanView({ plan, semester, useCurrentTerm, actions, courses
         })}
       </nav>
       <div className={picking === null ? 'study-panels' : 'hidden'}>
-        <TermCourses key={term} plan={plan} outline={outline} term={term}
-          catalog={catalog} pins={pins} open={setPicking} />
+        <TermCourses key={term} study={study} pins={pins} open={setPicking} />
       </div>
       {picking !== null && <SectionPicker key={term} study={study} initial={picking} bells={bells}
         pins={pins} onPins={next => setHeld({ version, pins: next })} onSave={onSave} />}
@@ -176,46 +175,56 @@ export function StudyPlanView({ plan, semester, useCurrentTerm, actions, courses
 }
 
 type Outline = ReturnType<typeof studyOutline>
-type Filter = '全部' | StudyCourse['kind']
+type Filter = '全部' | '公选' | StudyCourse['kind']
 
-function TermCourses({ plan, outline, term, catalog, pins, open }: {
-  plan: TrainingPlan, outline: Outline, term: string
-  catalog: SectionCatalog, pins: Pins, open: (code: string) => void
+function TermCourses({ study, pins, open }: {
+  study: StudyContext, pins: Pins, open: (code: string) => void
 }) {
+  const { plan, outline, term, catalog } = study
+  const electives = !term && study.electives.byCode.size ? study.electives : null
   const [filter, setFilter] = useState<Filter>('全部')
+  const [area, setArea] = useState('')
   const [search, setSearch] = useState('')
   const [hidePassed, setHidePassed] = useState(false)
-  const counts = { 全部: outline.courses.length, 必修: outline.requiredCount, 选修: outline.electiveCount, 待确认: outline.unknownCount }
+  const kind = (row: StudyCourse) => electives?.byCode.has(row.kch) && !row.conflict ? '公选' : row.kind
+  const counts = { 全部: outline.courses.length, 必修: 0, 选修: 0, 公选: 0, 待确认: 0 }
+  for (const row of outline.courses) counts[kind(row)]++
   const keyword = search.trim().toLowerCase()
   const matched = catalog.status === 'ready'
   const rows = outline.courses.filter(row =>
-    (filter === '全部' || row.kind === filter) && (!hidePassed || row.status !== '已修读及格') &&
-    [row.kcm, row.kch, ...row.groups].some(value => value.toLowerCase().includes(keyword)))
+    (filter === '全部' || kind(row) === filter) && (!hidePassed || row.status !== '已修读及格') &&
+    (!area || electives?.byCode.get(row.kch) === area) &&
+    [row.kcm, row.kch, ...row.groups, electives?.byCode.get(row.kch) ?? ''].some(value => value.toLowerCase().includes(keyword)))
   const list = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => { if (list.current) list.current.scrollTop = 0 }, [filter, search, hidePassed, plan])
+  useLayoutEffect(() => { if (list.current) list.current.scrollTop = 0 }, [filter, area, search, hidePassed, plan])
 
   return (
     <>
       <section className="panel study-courses">
         <div className="study-toolbar">
           <label className="study-search">
-            <SearchRegular fontSize={18} /><input aria-label="搜索培养方案课程" type="search" placeholder="课程名、课程号、课组"
+            <SearchRegular fontSize={18} /><input aria-label="搜索培养方案课程" type="search"
+              placeholder={electives ? '课程名、课程号、方面' : '课程名、课程号、课组'}
               value={search} onChange={event => setSearch(event.target.value)} />
           </label>
           <div className="study-filters">
-            {(Object.keys(counts) as Filter[]).map(kind => (kind === '全部' || counts[kind] > 0) && (
-              <button key={kind} data-kind={kind} aria-pressed={filter === kind} onClick={() => setFilter(kind)}>
-                {kind} <b>{counts[kind]}</b>
+            {(Object.keys(counts) as Filter[]).map(key => (key === '全部' || counts[key] > 0 && counts.公选 !== counts.全部) && (
+              <button key={key} data-kind={key} aria-pressed={!area && filter === key}
+                onClick={() => { setFilter(key); setArea('') }}>
+                {key} <b>{counts[key]}</b>
               </button>
             ))}
+            {area && <button className="area-filter" aria-label={'取消筛选' + area} onClick={() => setArea('')}>
+              <span>{area}</span><DismissRegular fontSize={14} />
+            </button>}
             <label><input type="checkbox" checked={hidePassed}
               onChange={event => setHidePassed(event.target.checked)} />隐藏已通过</label>
           </div>
         </div>
         <div className="study-table" ref={list}>
-          <table aria-label="学期课程清单">
+          <table aria-label="学期课程清单" data-electives={!!electives}>
             <thead><tr>
-              <th>课程名称</th><th>性质</th><th>所属课组</th><th>学分</th><th>修读状态</th>{matched && <th>班次</th>}
+              <th>课程名称</th><th>性质</th><th>{electives ? '所属方面' : '所属课组'}</th><th>学分</th><th>修读状态</th>{matched && <th>班次</th>}
             </tr></thead>
             <tbody>
               {rows.map(row => (
@@ -223,9 +232,12 @@ function TermCourses({ plan, outline, term, catalog, pins, open }: {
                   <th scope="row" title={row.kcm + ' · ' + row.kch}>
                     {row.kcm}<code className={matched && !keyword ? 'sr-only' : undefined}>{row.kch}</code>
                   </th>
-                  <td><span className="course-kind" data-type={row.kind} data-attribute={row.attribute}>{row.kind === '待确认' ? row.kind : row.attribute}</span>
+                  <td><span className="course-kind" data-type={kind(row)} data-attribute={row.attribute}>
+                    {kind(row) === '公选' ? '公选' : row.kind === '待确认' ? row.kind : row.attribute}
+                  </span>
                     {row.conflict && <small>记录不一致</small>}</td>
-                  <td>{row.groups.join('、') || '未标注'}</td>
+                  <td title={row.groups.join('、')}>{electives?.byCode.has(row.kch)
+                    ? electives.byCode.get(row.kch) ?? '方面待确认' : row.groups.join('、') || '未标注'}</td>
                   <td>{row.xf}</td>
                   <td><span className="study-status" data-status={row.status}>
                     {row.status === '已修读及格' && <CheckmarkCircleRegular fontSize={16} />}
@@ -248,20 +260,51 @@ function TermCourses({ plan, outline, term, catalog, pins, open }: {
         {(!term || outline.unknownCount > 0 || rows.length !== outline.courses.length) &&
           <div className="study-foot">
             <span>显示 {rows.length} / {outline.courses.length} 门</span>
-            {!term ? <span>未指定学期的课程不计入本学期。</span>
+            {!term ? <span>请切换到开课学期，在“选择班次”中查看这些课程。</span>
               : outline.unknownCount > 0 && <span>待确认课程暂不计入必修或选修学分。</span>}
           </div>}
       </section>
-      <CreditPanel plan={plan} outline={outline} assigned={!!term} />
+      <CreditPanel plan={plan} outline={outline} assigned={!!term}>
+        {electives && <ElectiveProgress electives={electives} area={area} select={name => {
+          setFilter('全部')
+          setArea(name === area ? '' : name)
+        }} />}
+      </CreditPanel>
     </>
   )
 }
 
-function CreditPanel({ plan, outline, assigned }: { plan: TrainingPlan, outline: Outline, assigned: boolean }) {
+function ElectiveProgress({ electives, area, select }: {
+  electives: PublicElectives, area: string, select: (area: string) => void
+}) {
+  const { areas, passed, covered, remaining, uncertain } = electives
+  return <section className="panel elective-progress">
+    <h3><LayerRegular fontSize={21} />公共选修课<b>{Math.min(covered, requiredAreas)} / {requiredAreas}</b></h3>
+    <p>选 {requiredAreas} 个不同方面，每个至少通过 1 门。</p>
+    <div className="elective-summary">
+      已通过 {passed} 门
+      <strong data-complete={!remaining}>{remaining ? '还差 ' + remaining + ' 个方面' : '已达标'}</strong>
+    </div>
+    {[...areas].map(([name, count]) =>
+      <button key={name} data-area={name} aria-pressed={name === area} onClick={() => select(name)}
+        title={name === area ? '取消筛选' : '筛选' + name}>
+        <span>{name}</span>
+        <small data-passed={!!count}>
+          {count ? <><CheckmarkCircleRegular fontSize={15} />{count} 门</> : remaining ? '未覆盖' : '可选'}
+        </small>
+      </button>)}
+    {!!uncertain && <p>另有 {uncertain} 门课的方面或记录待确认，暂未计入。</p>}
+  </section>
+}
+
+function CreditPanel({ plan, outline, assigned, children }: {
+  plan: TrainingPlan, outline: Outline, assigned: boolean, children: ReactNode
+}) {
   const requirements = groupRequirements(plan)
   const unclassified = !outline.requiredCount && !outline.electiveCount
   return (
     <aside className="study-credits">
+      {children}
       {assigned && <section className="panel credit-term">
         <h3><LayerRegular fontSize={21} />学期学分</h3>
         <dl>

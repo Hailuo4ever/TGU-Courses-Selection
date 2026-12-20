@@ -6,6 +6,7 @@ import { PinOffRegular } from '@fluentui/react-icons/headless/svg/pin-off'
 import { PinRegular } from '@fluentui/react-icons/headless/svg/pin'
 import { SearchRegular } from '@fluentui/react-icons/headless/svg/search'
 import { detectConflicts } from '../../shared/conflictEngine'
+import { projectedAreas, requiredAreas } from '../../shared/publicElectives'
 import type { StudyContext } from '../../shared/scheduleReview'
 import { pinId, sectionOptions, shortSections, type Pins, type SectionOption } from '../../shared/sectionOptions'
 import type { StudyCourse } from '../../shared/studyPlan'
@@ -48,7 +49,7 @@ function statusOf(options: SectionOption[], nearName: boolean) {
 }
 
 function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
-  const { outline: { courses: rows }, extra, catalog } = study
+  const { outline: { courses: rows }, extra, catalog, electives } = study
   const [review, setReview] = useState(false)
   const [extras, setExtras] = useState(false)
   const [chosen, setChosen] = useState(initial)
@@ -56,6 +57,7 @@ function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
   const [onlyAvailable, setOnlyAvailable] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const courses = extras ? extra : rows
+  const projected = extras ? projectedAreas(electives, extra, pins) : 0
   const options = useMemo(() => {
     const codes = new Set([...courses.map(row => row.kch), ...pins.keys()])
     const sections = Array.from(codes).flatMap(code => catalog.groups.get(code) ?? [])
@@ -64,11 +66,13 @@ function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
   const names = useMemo(() => new Map([...rows, ...extra].map(row => [row.kch, row.kcm])), [rows, extra])
   const list = useMemo(() => courses.map(row => {
     const group = options.get(row.kch) ?? []
-    return { ...row, group, ...statusOf(group, catalog.unmatched.has(row.kch)) }
-  }), [courses, options, catalog])
+    const area = extras && !row.conflict ? electives.byCode.get(row.kch) : undefined
+    const label = area !== undefined ? '公选' : row.kind === '待确认' ? row.kind : row.attribute
+    return { ...row, area, kindLabel: label, group, ...statusOf(group, catalog.unmatched.has(row.kch)) }
+  }), [courses, options, catalog, electives, extras])
   const keyword = query.trim().toLowerCase()
   const visible = list.filter(row => (!onlyAvailable || row.available) &&
-    [row.kcm, row.kch, ...row.groups].some(value => value.toLowerCase().includes(keyword)))
+    [row.kcm, row.kch, ...row.groups, row.area ?? ''].some(value => value.toLowerCase().includes(keyword)))
   const active = visible.find(row => row.kch === chosen) ?? visible.find(row => row.available) ?? visible[0]
   const selected = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
@@ -131,6 +135,11 @@ function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
           <button aria-pressed={!extras} onClick={() => visit('', false)}>学期计划 · {rows.length}</button>
           <button aria-pressed={extras} onClick={() => visit('', true)}>未指定学期 · {extra.length}</button>
         </nav>}
+        {extras && electives.byCode.size > 0 && <p className="picker-electives">
+          公选已覆盖 {Math.min(electives.covered, requiredAreas)} / {requiredAreas} 个方面
+          {electives.remaining > 0 && projected > electives.covered &&
+            <b> · 固定后预计 {Math.min(projected, requiredAreas)} / {requiredAreas}</b>}
+        </p>}
         <label className="study-search">
           <SearchRegular fontSize={18} /><input type="search" aria-label="查找待选课程" placeholder="课程名、课程号、课组"
             value={query} onChange={e => setQuery(e.target.value)} />
@@ -145,7 +154,8 @@ function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
             aria-pressed={row === active} onClick={() => setChosen(row.kch)}>
             <span>
               <b>{pins.has(row.kch) && <PinRegular fontSize={13} />}{row.kcm}</b>
-              <small><code>{row.kch}</code> · {row.kind === '待确认' ? row.kind : row.attribute} · {row.xf} 学分{row.status === '已修读及格' && ' · 已通过'}</small>
+              <small><code>{row.kch}</code> · {row.kindLabel} · {row.xf} 学分{row.status === '已修读及格' && ' · 已通过'}</small>
+              {row.area !== undefined && <small>{row.area ?? '方面待确认'}{row.area && !!electives.areas.get(row.area) && ' · 已覆盖'}</small>}
             </span>
             <span data-available={!!row.available}>{typeof pins.get(row.kch) === 'string' ? '已固定班次' : row.label}</span>
           </button>)}

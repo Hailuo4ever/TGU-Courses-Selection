@@ -1,5 +1,6 @@
 import { parseAcademicTerm } from './academicTerm'
 import { detectConflicts } from './conflictEngine'
+import { publicElectives } from './publicElectives'
 import { matchCatalog } from './sectionCatalog'
 import { scheduled, shortSections } from './sectionOptions'
 import { groupRequirements, studyOutline } from './studyPlan'
@@ -9,9 +10,11 @@ export function studyContext(plan: TrainingPlan, term: string, semester: Semeste
   term = parseAcademicTerm(term)?.key ?? term.trim()
   const outline = studyOutline(plan, term)
   const assigned = new Set(outline.courses.map(row => row.kch))
-  const extra = term ? studyOutline(plan, '').courses.filter(row => !assigned.has(row.kch)) : []
+  const unassigned = term ? studyOutline(plan, '').courses : outline.courses
+  const electives = publicElectives(plan, unassigned)
+  const extra = term ? unassigned.filter(row => !assigned.has(row.kch)) : []
   const catalog = matchCatalog(semester, term, [...outline.courses, ...extra], sections)
-  return { plan, term, outline, extra, catalog, semester }
+  return { plan, term, outline, extra, electives, catalog, semester }
 }
 
 export type StudyContext = ReturnType<typeof studyContext>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { projectedAreas, publicElectives } from '../src/shared/publicElectives'
 import { groupRequirements, initialStudyTerm, studyOutline, studyTerms } from '../src/shared/studyPlan'
 import type { GuidanceTerm, TrainingCourse, TrainingGroup, TrainingPlan } from '../src/shared/types'
 
@@ -137,5 +138,67 @@ describe('学期修读清单', () => {
     expect(groupRequirements(data)).toMatchObject([{ remaining: 8.75 }, { remaining: null }])
     data.termMinimums.push({ termName: fall, minimumCredits: 6 })
     expect(studyOutline(data, fall).minimumCredits).toBeNull()
+  })
+})
+
+describe('未指定学期的公共选修课', () => {
+  const areas = ['人文', '自然', '社会', '工程', '国际', '艺术']
+  const elective = (kch: string, groupId: string, fields: Partial<TrainingCourse> = {}) =>
+    course(kch, { termName: null, status: '已修读及格', groupId, ...fields })
+
+  function progress(courses: TrainingCourse[], subgroups: TrainingGroup[] = []) {
+    const data = plan(courses)
+    data.groups = [
+      group('root', '公共选修课'),
+      ...areas.map(name => ({ ...group(name, name), parentId: 'root' })),
+      ...subgroups
+    ]
+    const extra = studyOutline(data, '').courses
+    return { extra, electives: publicElectives(data, extra) }
+  }
+
+  it.each([4, 5, 6])('通过 %i 个方面时按方面计算缺口，同一方面多修不能抵其他方面', covered => {
+    const rows = areas.slice(0, covered).map(name => elective(name, name))
+    if (covered === 4) rows.push(elective('人文二', '人文'))
+    expect(progress(rows).electives).toMatchObject({
+      passed: covered === 4 ? 5 : covered, covered, remaining: covered === 4 ? 1 : 0
+    })
+  })
+
+  it('同一方面下的多个子组按课程号去重，同号跨方面留待确认', () => {
+    const { electives } = progress([
+      elective('001', '甲'), elective('001', '乙'), elective('1', '乙'),
+      elective('B', '甲'), elective('B', '自然')
+    ], ['甲', '乙'].map(id => ({ ...group(id, id), parentId: '人文' })))
+    expect(electives).toMatchObject({ passed: 2, covered: 1, uncertain: 1 })
+    expect(electives.areas.get('人文')).toBe(2)
+    expect(electives.byCode.get('B')).toBeNull()
+  })
+
+  it('从上级课组识别教务方面，公选总组本身及专业课不凑数', () => {
+    const { electives } = progress([
+      elective('A', '甲'), elective('B', '乙'), elective('C', 'root'), elective('D', '专业')
+    ], [
+      group('科学', '702 科学探索与生命教育（1）'),
+      { ...group('甲', '天文'), parentId: '科学' }, { ...group('乙', '生物'), parentId: '科学' },
+      group('专业', '专业选修课')
+    ])
+    expect(electives.areas.get('科学探索与生命教育')).toBe(2)
+    expect(electives).toMatchObject({ passed: 2, covered: 1, uncertain: 1 })
+    expect(electives.byCode.has('D')).toBe(false)
+  })
+
+  it('只按已通过的公选课统计，预估时仅补入所选课程新增的方面，保留原进度', () => {
+    const { electives, extra } = progress([
+      elective('A', '人文'), elective('B', '人文', { status: '尚未修读' }),
+      elective('C', '自然', { status: '尚未修读' }), elective('D', '自然', { status: '已修读未及格' }),
+      elective('E', '社会', { termName: fall }), elective('F', '工程', { attribute: '必修' }),
+      elective('G', '国际'), elective('G', '国际', { xf: 2 }),
+      elective('H', '艺术', { status: null }), elective('I', '社会', { status: '尚未修读' })
+    ])
+    const selected = new Map(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(code => [code, true]))
+    expect(projectedAreas(electives, extra, selected)).toBe(2)
+    expect(electives).toMatchObject({ passed: 1, covered: 1, remaining: 4, uncertain: 1 })
+    expect(electives.areas.get('自然')).toBe(0)
   })
 })
