@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto'
 import {
   copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync,
-  readFileSync, renameSync, writeFileSync
+  readFileSync, renameSync, statSync, utimesSync, writeFileSync
 } from 'node:fs'
 import { cp, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -80,6 +80,16 @@ try {
     filter: path => path !== electron && basename(path) !== 'default_app.asar'
   })
   copyFileSync(electron, join(target, productName + '.exe'))
+  // Windows 复制文件时会保留 Electron 分发包的 1980 年占位时间。
+  // 只调整暂存目录中的运行时副本，保留正常时间和原始依赖。
+  const packagedAt = new Date()
+  for (const entry of readdirSync(target, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue
+    const path = join(entry.parentPath, entry.name)
+    const { atime, mtime } = statSync(path)
+    if (mtime.getUTCFullYear() <= 1980) utimesSync(path, atime, packagedAt)
+  }
+
   const app = join(target, 'resources', 'app')
   mkdirSync(app, { recursive: true })
   writeFileSync(join(app, 'package.json'), JSON.stringify({

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, net, shell } from 'electron'
 import { productName, repositoryUrl } from '../shared/branding'
@@ -7,6 +7,7 @@ import { CourseDatabase } from './db'
 import { registerIpc } from './ipc'
 import { JwxsAuth } from './jwxs/auth'
 import { JwxsCrawler } from './jwxs/crawler'
+import { repairRuntimeTimestamps } from './runtimeTimestamps'
 import { Updater } from './updater'
 
 // Electron 按产品名分配默认目录。老用户沿用已有课表、方案偏好和教务会话。
@@ -61,6 +62,10 @@ app.whenReady().then(() => {
   const crawler = new JwxsCrawler(db, auth.fetch)
   const root = app.getAppPath()
   const current = resolve(import.meta.dirname, '../..')
+  // 仅在组件升级的试启动期间修复旧包。只读文件或占用中的文件不能阻止启动。
+  if (process.platform === 'win32' && app.isPackaged && current !== root && existsSync(join(root, 'versions', 'trial.json'))) {
+    void repairRuntimeTimestamps(dirname(process.execPath)).catch(() => console.warn('部分运行时文件的修改时间未能更新'))
+  }
   const updater = new Updater({
     root, current, runtime: process.versions.electron,
     version: app.isPackaged && current !== root ? basename(current) : app.getVersion(),

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createPublicKey, generateKeyPairSync, sign } from 'node:crypto'
 import {
-  copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync
+  copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync
 } from 'node:fs'
 import { cp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -33,6 +33,12 @@ async function prepare(temp) {
   const app = join(install, 'resources', 'app')
   const archive = join(release, `${product}-v${current}-win-x64.zip`)
   execFileSync('tar.exe', ['-xf', archive, '-C', temp], { windowsHide: true })
+  // 检查实际解压结果，包括改名的 EXE 和 locales 下的语言包。
+  for (const entry of readdirSync(install, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue
+    const path = join(entry.parentPath, entry.name)
+    assert.ok(statSync(path).mtime.getUTCFullYear() > 1980, '免安装包文件时间异常：' + relative(install, path))
+  }
   const packaged = json(join(app, 'package.json'))
   assert.equal(packaged.productName, product)
   assert.equal(packaged.version, current)
