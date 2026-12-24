@@ -9,58 +9,27 @@ import {
 } from '../../scripts/update-format.mjs'
 import { repositoryUrl } from '../shared/branding'
 import type { UpdateInfo, UpdateState } from '../shared/updates'
+import { UpdateError, UpdateSource, type UpdateFetch } from './updateSource'
 
 interface Config {
   root: string
   current: string
   version: string
   runtime: string
-  fetch: (url: string, init: RequestInit) => Promise<Response>
+  fetch: UpdateFetch
   restart: () => void
 }
 
 interface Candidate {
+  source: UpdateSource
   bytes: Buffer
   signature: Buffer
   manifest: Manifest
   info: UpdateInfo
 }
 
-class UpdateError extends Error {}
 const error = (message: string): UpdateState => ({ status: 'error', message })
 const verificationFailed = '更新签名或文件校验失败，已停止更新。请稍后重试。'
-
-async function download(config: Config, path: string, limit: number, signal?: AbortSignal,
-  progress?: (count: number) => void) {
-  const timeout = AbortSignal.timeout(signal ? 90000 : 20000)
-  try {
-    const response = await config.fetch(repositoryUrl + '/releases/' + path, {
-      credentials: 'omit', cache: 'no-store', redirect: 'follow',
-      signal: signal ? AbortSignal.any([timeout, signal]) : timeout
-    })
-    if (!response.ok || !response.body || Number(response.headers.get('content-length')) > limit) {
-      await response.body?.cancel()
-      throw new Error()
-    }
-    const reader = response.body.getReader()
-    const chunks: Uint8Array[] = []
-    let size = 0
-    while (true) {
-      const { value, done } = await reader.read()
-      if (done) break
-      size += value.byteLength
-      if (size > limit) {
-        await reader.cancel()
-        throw new Error()
-      }
-      chunks.push(value)
-      progress?.(value.byteLength)
-    }
-    return Buffer.concat(chunks, size)
-  } catch {
-    throw new UpdateError('无法从 GitHub 获取完整的更新文件，请检查网络后重试。')
-  }
-}
 
 function describe(m: Manifest, current: string): UpdateInfo {
   const components = componentNames.flatMap(name => {
@@ -110,10 +79,8 @@ export class Updater {
       if (!this.publicKey || !repositoryUrl || !existsSync(join(this.config.root, 'launch.mjs'))) {
         return error('当前构建不支持组件更新，请使用 GitHub 发布的 Windows 安装器。')
       }
-      const [bytes, signature] = await Promise.all([
-        download(this.config, 'latest/download/update.json', 256 * 1024),
-        download(this.config, 'latest/download/update.json.sig', 64)
-      ])
+      const source = new UpdateSource(repositoryUrl, this.config.fetch)
+      const { bytes, signature, tag } = await source.manifest()
       let manifest: Manifest
       try {
         manifest = verifyManifest(bytes, signature, this.publicKey)
@@ -121,10 +88,11 @@ export class Updater {
         return error(verificationFailed)
       }
       const { version, electronVersion, launcher } = manifest
+      if (tag !== undefined && tag !== 'v' + version) return error(verificationFailed)
       if (!newer(version, this.version)) return { status: 'current' }
       if (electronVersion !== this.config.runtime || launcher !== 1) return { status: 'incompatible', version }
       const info = describe(manifest, this.config.current)
-      this.candidate = { bytes, signature, manifest, info }
+      this.candidate = { bytes, signature, manifest, info, source }
       return { status: 'available', info }
     })
   }
@@ -140,18 +108,17 @@ export class Updater {
       mkdirSync(this.versions, { recursive: true })
       if (!lstatSync(this.versions).isDirectory()) throw new Error()
       const stage = mkdtempSync(join(this.versions, '.download-'))
-      let received = 0
+      let completed = 0
       try {
         for (const name of componentNames) {
           signal.throwIfAborted()
           const part = manifest.components[name]
           const dest = join(stage, 'out', name)
           if (info.components.some(c => c.name === name)) {
-            const bytes = await download(this.config, 'download/v' + info.version + '/' + name + '.gz',
-              part.size, signal, count => {
-                received += count
-                progress({ status: 'downloading', info, received })
-              })
+            const bytes = await candidate.source.component(info.version, name, part.size, signal, size => {
+              progress({ status: 'downloading', info, received: completed + size })
+            })
+            completed += bytes.length
             signal.throwIfAborted()
             try {
               unpackComponent(bytes, part, dest)

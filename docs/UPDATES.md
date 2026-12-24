@@ -1,8 +1,14 @@
 # Windows 安装与组件更新
 
-从 v0.5.0 起，Windows x64 安装器将程序装到当前用户的 `%LOCALAPPDATA%\Programs\TGU-Courses-Selection`，创建开始菜单快捷方式和卸载项。覆盖安装前请保存课表并退出应用。重装会刷新程序与组件更新缓存，卸载保留用户数据。v0.4.x 免安装版可继续使用原目录完成组件更新，需要开始菜单快捷方式时可另行运行安装器。
+Windows x64 安装器默认使用 `%LOCALAPPDATA%\Programs\TGU-Courses-Selection`，也可选择其他盘符下的空文件夹。安装和组件更新都需要当前用户对该目录有写入权限。安装器会创建开始菜单快捷方式和卸载项。
 
-应用只在用户点击“检查更新”时请求 GitHub Releases，不携带教务凭据。客户端从最新正式版的 `releases/latest/download/` 获取 `update.json` 和 `update.json.sig`，使用随包公钥验证 Ed25519 签名。组件从清单指定的版本标签 `releases/download/vX.Y.Z/` 获取，避免下载期间最新版本变化导致混用。
+重装时默认选中上次的安装目录。覆盖安装前请保存课表并退出应用。重装会刷新程序与组件更新缓存，卸载保留用户数据。更换目录时，建议先卸载旧版，直接选择新目录会保留原目录中的文件。v0.4.x 免安装版可继续使用原目录完成组件更新，需要开始菜单快捷方式时可另行运行安装器。
+
+应用只在用户点击“检查更新”时请求 GitHub Releases，不携带教务凭据。客户端先从 `releases/latest/download/` 获取 `update.json` 和 `update.json.sig`。如果请求失败或 5 秒内未取齐，客户端会通过 [GitHub 官方 API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) 查询最新正式版，按[附件 ID](https://docs.github.com/en/rest/releases/assets#get-a-release-asset) 重新下载这两个文件。检查更新总时限为 20 秒。两条通道都使用随包公钥验证 Ed25519 签名。API 返回的版本标签还必须与签名清单一致。
+
+下载组件时优先使用检查成功的通道。传输失败会切换通道，只获取已验证版本的附件，避免下载期间切换到新发布的版本。取消下载或校验失败会停止更新。两条通道共用原有的 GitHub Release，发布者无需额外上传文件。
+
+旧版客户端若无法连接 GitHub 下载地址，需要先用包含备用通道的新版安装包覆盖安装一次。两条通道均需要访问 GitHub 的下载服务，网络受限时仍可能失败。
 
 ## 发布新版本
 

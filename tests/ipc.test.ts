@@ -109,7 +109,7 @@ it('所有请求都拦截同 URL 的其他窗口、子帧、外部页面和已�
       expect(() => handler(untrusted as unknown as IpcMainInvokeEvent)).toThrow('拒绝')
     }
   }
-  event.senderFrame.url = 'http://jwxs.tiangong.edu.cn/login#' + page
+  event.senderFrame.url = 'https://jwxs.tiangong.edu.cn/login#' + page
   await expect(api.openLoginWindow()).rejects.toThrow('拒绝')
   frame.url = page
   win.isDestroyed = () => true

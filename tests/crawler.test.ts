@@ -8,7 +8,7 @@ import databaseDetails from './fixtures/11610503-02.json'
 import poetryDetails from './fixtures/00130292-01.json'
 import guidance from './fixtures/guidance.json'
 
-const origin = 'http://jwxs.tiangong.edu.cn'
+const origin = 'https://jwxs.tiangong.edu.cn'
 const base = origin + '/student/teachingResources/courseCurriculum'
 const index = base + '/index'
 const schedule = origin + '/ajax/student/getSectionAndTime'

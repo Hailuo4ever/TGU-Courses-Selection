@@ -1,4 +1,5 @@
-export const JWXS_ORIGIN = 'http://jwxs.tiangong.edu.cn'
+// 学校将 HTTP 请求重定向到 HTTPS，手动处理跳转的会话校验与同步请求必须直连 HTTPS。
+export const JWXS_ORIGIN = 'https://jwxs.tiangong.edu.cn'
 const curriculum = '/student/teachingResources/courseCurriculum'
 const guidance = '/student/integratedQuery/instructionPlanQuery'
 const paths = {

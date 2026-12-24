@@ -46,7 +46,29 @@ function fixture(overrides: Partial<Manifest> = {}) {
   const updater = new Updater({ root, current: root, version: '0.3.0', runtime, fetch, restart })
   const versions = join(root, 'versions')
   const target = join(versions, manifest.version)
-  return { updater, root, versions, target, restart, fetch, signature, componentUrl, component: renderer.bytes }
+  return { updater, root, versions, target, restart, fetch, bytes, signature, componentUrl, component: renderer.bytes }
+}
+
+const api = 'https://api.github.com/repos' + new URL(repositoryUrl!).pathname + '/releases/'
+
+function apiFixture() {
+  const context = fixture()
+  const { fetch, bytes, signature, component } = context
+  const web = fetch.getMockImplementation()!
+  const release = {
+    tag_name: 'v0.3.1', draft: false, prerelease: false,
+    assets: ['update.json', 'update.json.sig', 'renderer.gz'].map((name, i) => ({
+      name, id: 101 + i, url: 'https://example.org/' + name, browser_download_url: 'https://example.org/' + name
+    }))
+  }
+  fetch.mockImplementation(async (url, init) => {
+    if (url === api + 'latest' || url === api + 'tags/v0.3.1') return Response.json(release)
+    if (url === api + 'assets/101') return new Response(new Uint8Array(bytes))
+    if (url === api + 'assets/102') return new Response(new Uint8Array(signature))
+    if (url === api + 'assets/103') return new Response(new Uint8Array(component))
+    return web(url, init)
+  })
+  return { ...context, release, urls: () => fetch.mock.calls.map(([url]) => url) }
 }
 
 it.each([
@@ -71,7 +93,9 @@ it('网络或签名出错时丢弃旧候选，重试成功后再允许下载', a
   expect(await updater.check()).toMatchObject({ status: 'error', message: expect.stringContaining('网络') })
   expect((await updater.download(vi.fn())).status).toBe('error')
   signature[0] ^= 1
+  fetch.mockClear()
   expect(await updater.check()).toMatchObject({ status: 'error', message: expect.stringContaining('签名') })
+  expect(fetch).toHaveBeenCalledTimes(2)
   signature[0] ^= 1
   expect((await updater.check()).status).toBe('available')
 })
@@ -104,15 +128,20 @@ it('只拉取变更的组件，合并并发请求，复用本地文件并且只�
   expect(restart).toHaveBeenCalledOnce()
 })
 
-it('取消会中断传输并清空临时文件，可以直接重新下载', async () => {
+function pendingRequest(_: string, { signal }: RequestInit) {
+  return new Promise<Response>((_, reject) => {
+    signal!.addEventListener('abort', () => reject(signal!.reason), { once: true })
+  })
+}
+
+it('取消会中断传输且不切换通道，清空临时文件后可以直接重新下载', async () => {
   const { updater, fetch, versions } = fixture()
   const available = await updater.check()
-  fetch.mockImplementationOnce((_, { signal }) => new Promise((_, reject) => {
-    signal!.addEventListener('abort', () => reject(signal!.reason), { once: true })
-  }))
+  fetch.mockImplementationOnce(pendingRequest)
   const download = updater.download(vi.fn())
   expect(await updater.cancel()).toEqual(available)
   expect(await download).toEqual(available)
+  expect(fetch).toHaveBeenCalledTimes(3)
   expect(readdirSync(versions)).toEqual([])
   expect((await updater.download(vi.fn())).status).toBe('ready')
 })
@@ -121,8 +150,10 @@ it('拒绝损坏或超出声明长度的组件，重启前再次校验本地候�
   const { updater, fetch, component, versions, target, restart } = fixture()
   for (const size of [component.length, component.length + 1]) {
     await updater.check()
+    fetch.mockClear()
     fetch.mockResolvedValueOnce(new Response(new Uint8Array(size)))
     expect((await updater.download(vi.fn())).status).toBe('error')
+    if (size === component.length) expect(fetch).toHaveBeenCalledOnce()
     expect(readdirSync(versions)).toEqual([])
   }
   await updater.check()
@@ -130,4 +161,72 @@ it('拒绝损坏或超出声明长度的组件，重启前再次校验本地候�
   writeFileSync(join(target, 'out/main/index.js'), 'oops')
   expect(updater.install().status).toBe('error')
   expect(restart).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['主站连接中断', async () => { throw new Error('reset') }],
+  ['HTTP 503', async () => new Response(null, { status: 503 })],
+  ['清单过大', async () => new Response(new Uint8Array(256 * 1024 + 1))]
+] as const)('%s 时通过官方 API 成对重取清单和签名，按附件 ID 下载组件', async (_, fail) => {
+  const { updater, fetch, urls, target } = apiFixture()
+  fetch.mockImplementationOnce(fail)
+  expect((await updater.check()).status).toBe('available')
+  expect((await updater.download(vi.fn())).status).toBe('ready')
+  expect(urls().slice(2)).toEqual([api + 'latest', api + 'assets/101', api + 'assets/102', api + 'assets/103'])
+  for (const [url, init] of fetch.mock.calls) {
+    expect(init.credentials).toBe('omit')
+    if (url.startsWith(api + 'assets/')) {
+      expect(new Headers(init.headers).get('Accept')).toBe('application/octet-stream')
+    }
+  }
+  expect(readFileSync(join(target, 'out/renderer/index.html'), 'utf8')).toBe('renderer')
+})
+
+it('主站等待 5 秒后中断两个未完成的请求，改用官方 API 检查', async () => {
+  const { updater, fetch, urls } = apiFixture()
+  const deadline = new AbortController()
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  const spy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => ms === 5000 ? deadline.signal : timeout(ms))
+  onTestFinished(() => { spy.mockRestore() })
+  fetch.mockImplementationOnce(pendingRequest).mockImplementationOnce(pendingRequest)
+  const checking = updater.check()
+  expect(fetch).toHaveBeenCalledTimes(2)
+  deadline.abort()
+  for (const [, init] of fetch.mock.calls) expect(init.signal?.aborted).toBe(true)
+  expect((await checking).status).toBe('available')
+  expect(urls()[2]).toBe(api + 'latest')
+})
+
+it.each(['草稿', '预发布', '版本不匹配', '签名错误', '非法附件 ID'])('官方 API 返回%s时拒绝更新', async reason => {
+  const { updater, fetch, release, signature, urls } = apiFixture()
+  fetch.mockRejectedValueOnce(new Error('reset'))
+  if (reason === '草稿') release.draft = true
+  if (reason === '预发布') release.prerelease = true
+  if (reason === '版本不匹配') release.tag_name = 'v0.3.2'
+  if (reason === '签名错误') signature[0] ^= 1
+  if (reason === '非法附件 ID') release.assets[0].id = -1
+  expect((await updater.check()).status).toBe('error')
+  expect((await updater.download(vi.fn())).status).toBe('error')
+  expect(urls()[2]).toBe(api + 'latest')
+  if (reason === '非法附件 ID') expect(fetch).toHaveBeenCalledTimes(3)
+})
+
+it('组件只收到部分数据时按已验签的版本查询 API，重试进度不重复累加', async () => {
+  const { updater, fetch, componentUrl, urls, component } = apiFixture()
+  expect((await updater.check()).status).toBe('available')
+  fetch.mockResolvedValueOnce(new Response(new Uint8Array(component.subarray(0, 3))))
+  const progress = vi.fn()
+  expect((await updater.download(progress)).status).toBe('ready')
+  expect(urls().slice(2)).toEqual([componentUrl, api + 'tags/v0.3.1', api + 'assets/103'])
+  expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ received: component.length }))
+})
+
+it('通过 API 检查后若下载组件失败，可重试主站的同版本附件', async () => {
+  const { updater, fetch, componentUrl, urls } = apiFixture()
+  fetch.mockRejectedValueOnce(new Error('reset'))
+  expect((await updater.check()).status).toBe('available')
+  fetch.mockClear()
+  fetch.mockResolvedValueOnce(new Response(null, { status: 403 }))
+  expect((await updater.download(vi.fn())).status).toBe('ready')
+  expect(urls()).toEqual([api + 'assets/103', componentUrl])
 })

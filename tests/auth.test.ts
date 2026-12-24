@@ -10,7 +10,7 @@ vi.mock('electron', () => ({
   BrowserWindow: vi.fn()
 }))
 
-const origin = 'http://jwxs.tiangong.edu.cn'
+const origin = 'https://jwxs.tiangong.edu.cn'
 const html = readFileSync(new URL('./fixtures/index.html', import.meta.url), 'utf8')
 const semesters = [
   { zxjxjhh: '2026-2027-1-1', zxjxjhm: '2026-2027学年秋' },
@@ -172,9 +172,11 @@ describe('独立教务登录窗口', () => {
     page.emit('will-navigate', { url: 'file:///test.html', preventDefault })
     page.emit('will-redirect', { url: origin + '.example.org', isMainFrame: true, preventDefault })
     expect(preventDefault).toHaveBeenCalledTimes(2)
-    page.emit('did-navigate', {}, home.replace('http:', 'https:'))
+    page.emit('did-navigate', {}, home)
     expect(await result).toEqual({ authenticated: true, semesters })
     expect(fetch).toHaveBeenCalledOnce()
+    expect(fetch).toHaveBeenCalledWith(origin + '/student/teachingResources/courseCurriculum/index',
+      expect.objectContaining({ redirect: 'manual', credentials: 'include' }))
     expect(child.destroy).toHaveBeenCalledOnce()
     expect(parent.listenerCount('closed')).toBe(0)
   })

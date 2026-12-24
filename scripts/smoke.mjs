@@ -150,7 +150,7 @@ function installOfflineFixtures(win) {
   const { app, session } = electron
   assert.equal(app.getPath('userData'), dirname(process.env.TGU_DB_PATH))
   const store = session.fromPartition('persist:jwxs')
-  const origin = 'http://jwxs.tiangong.edu.cn'
+  const origin = 'https://jwxs.tiangong.edu.cn'
   const curriculum = origin + '/student/teachingResources/courseCurriculum'
   const planQuery = origin + '/student/integratedQuery/'
   const index = curriculum + '/index'
@@ -171,9 +171,10 @@ function installOfflineFixtures(win) {
   page.session.enableNetworkEmulation({ offline: true })
   store.enableNetworkEmulation({ offline: true })
   let requests = 0
-  store.protocol.handle('http', async request => {
+  store.protocol.handle('https', async request => {
     requests++
     if (request.url === origin + '/login') return new Response('<title>登录</title>')
+    if (request.url === origin + '/student/home') return new Response('<title>学生首页</title>')
     if (request.url === planQuery + 'planCompletion/index') return new Response(fixture('planCompletion.html'))
     if (request.url === planQuery + 'instructionPlanQuery/detail/index') return new Response(fixture('instructionPlan.html'))
     if (request.url === planQuery + 'instructionPlanQuery/ExampleV1/detail/callback') {
@@ -208,12 +209,13 @@ function installOfflineFixtures(win) {
 async function checkSession(win, { store, origin, index }) {
   const { app } = electron
   const page = win.webContents
-  const opened = new Promise((resolve, reject) => {
+  const loginWindow = () => new Promise((resolve, reject) => {
     app.once('browser-window-created', (_, child) => {
       child.webContents.once('did-fail-load', () => reject(new Error('离线登录页加载失败')))
       child.webContents.once('did-finish-load', () => resolve(child))
     })
   })
+  const opened = loginWindow()
   const result = page.executeJavaScript('window.api.openLoginWindow()')
   const child = await opened
   assert.equal(child.getParentWindow(), win)
@@ -221,6 +223,17 @@ async function checkSession(win, { store, origin, index }) {
   assert.equal(child.webContents.getURL(), origin + '/login')
   child.close()
   assert.deepEqual(await result, { authenticated: false, cancelled: true })
+
+  // 模拟在教务窗口登录后跳转到学生首页，验证主窗口能结束等待。
+  const signedIn = loginWindow()
+  const login = page.executeJavaScript('window.api.openLoginWindow()')
+  const student = await signedIn
+  await store.cookies.set({ url: origin, name: 'JSESSIONID', value: 'valid', secure: true, httpOnly: true })
+  await student.webContents.executeJavaScript("location.assign('/student/home')")
+  assert.equal((await login).authenticated, true)
+  assert.equal(student.isDestroyed(), true)
+  await store.clearData()
+  console.log('HTTPS login detected and login window closed automatically')
 
   await runInPage(page, async (waitFor, repository) => {
     document.querySelector('[data-action="connect"]').click()
