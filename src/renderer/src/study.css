@@ -24,6 +24,7 @@
 .study-heading { gap: 10px; flex: none; }
 .study-heading h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .study-heading > button { flex: none; }
+.unsaved-dot { width: 7px; height: 7px; background: var(--brand); border-radius: 50%; }
 .study-heading label {
   flex: none;
   gap: 4px;
@@ -157,6 +158,8 @@
 .study-table th:nth-child(4) { width: 9%; }
 .study-table th:nth-child(5) { width: 15%; }
 .study-table th:nth-child(6) { width: 16%; }
+.study-table table .edit-cell { width: 52px; text-align: center; }
+.study-table .edit-cell button:hover { color: var(--brand); }
 .study-table tbody tr { height: clamp(54px, 7.75vh, 67px); border-bottom: 1px solid var(--edge); }
 .study-table tbody :is(tr:hover, tr:focus-within, tr[data-pinned=true]) { background: var(--tint); }
 .study-table tbody th { position: relative; font-weight: 600; -webkit-text-stroke: .12px currentColor; }
@@ -236,6 +239,43 @@
 .credit-progress progress::-webkit-progress-value { background: var(--brand); border-radius: 4px; }
 .study-credits .study-note { margin: 0 3px; gap: 6px; align-items: start; color: var(--warning); }
 .study-note svg { flex: none; margin-top: 2px; }
+
+.fluent-dialog:has(.training-editor) { width: 470px; }
+.fluent-dialog:has(.editor-catalog) { width: min(820px, 94vw); }
+.editor-context, .editor-hint { font-size: 13px; color: var(--muted); }
+.editor-context { margin: -9px 0 18px; }
+.editor-hint { margin-top: 16px; }
+.editor-remove { margin-right: auto; color: var(--red); }
+.editor-remove:hover { color: var(--red); text-decoration: underline; }
+.training-editor { display: grid; gap: 24px; }
+.training-editor:has(.editor-catalog) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+.training-editor form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 14px;
+  align-content: start;
+}
+.training-editor form label { display: grid; min-width: 0; gap: 6px; color: var(--body); }
+.training-editor .dialog-field { min-width: 0; }
+.editor-wide { grid-column: 1 / -1; }
+.editor-catalog { display: flex; flex-direction: column; gap: 9px; }
+.editor-caption, .editor-matches button { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.editor-caption span, .editor-matches small { color: var(--muted); font-size: 13px; }
+.editor-matches {
+  flex: 1 0 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+  overscroll-behavior: contain;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.editor-matches button { padding: 11px 12px; text-align: left; width: 100%; outline-offset: -2px; }
+.editor-matches button + button { border-top: 1px solid var(--edge); }
+.editor-matches strong { font-weight: 500; }
+.editor-matches small { display: block; margin-top: 3px; }
+.editor-matches button:hover { background: var(--soft); }
+.editor-matches button[aria-pressed=true] { background: var(--mint); color: var(--brand-deep); }
 
 @media (max-height: 740px), (max-width: 1150px) {
   .study-workspace { --study-pad: 14px; --study-gap: 12px; padding: 12px 14px 14px; }

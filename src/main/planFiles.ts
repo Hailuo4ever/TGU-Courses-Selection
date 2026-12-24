@@ -4,7 +4,8 @@ import { extname } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import { crc32 } from 'node:zlib'
 import { dialog, type BrowserWindow } from 'electron'
-import type { Plan } from '../shared/types'
+import { parseTrainingSnapshot } from '../shared/trainingSnapshot'
+import type { Plan, TrainingPlan } from '../shared/types'
 import type { CourseDatabase } from './db'
 import { encodeBackup, maxBackupBytes, PlanFileError } from './planBackup'
 
@@ -54,11 +55,27 @@ export async function savePlanFile(
   const plan = db.listPlans().find(p => p.id === id)
   if (!plan) throw new PlanFileError('找不到当前学期的方案。')
   const content = format === 'json' ? encodeBackup(plan, db.getPlanItems(id)) : checkedPng(png)
-  const name = plan.name.replace(/[<>:"/\\|?*]/g, '_')
   const filter = format === 'png' ? 'PNG 课表图片' : 'JSON 方案备份'
+  return saveFile(win, format, filter, '课表-' + plan.name, content)
+}
+
+export async function saveTrainingPlan(win: BrowserWindow, plan: TrainingPlan): Promise<boolean> {
+  // 复用导入时的大小限制及字段白名单，文件中不保留额外的身份或成绩字段。
+  let snapshot: TrainingPlan
+  try {
+    snapshot = parseTrainingSnapshot(JSON.stringify(plan))
+  } catch {
+    throw new PlanFileError('请检查个人培养方案格式，文件需在 4 MiB 以内。')
+  }
+  return saveFile(win, 'json', '个人培养方案', '培养方案-' + snapshot.name.slice(0, 64), JSON.stringify(snapshot))
+}
+
+async function saveFile(
+  win: BrowserWindow, format: 'json' | 'png', filter: string, name: string, content: string | Buffer
+): Promise<boolean> {
   const { canceled, filePath } = await dialog.showSaveDialog(win, {
     title: '导出' + filter,
-    defaultPath: '课表-' + name + '.' + format,
+    defaultPath: name.replace(/[<>:"/\\|?*]/g, '_') + '.' + format,
     filters: [{ name: filter, extensions: [format] }],
     properties: ['showOverwriteConfirmation']
   })

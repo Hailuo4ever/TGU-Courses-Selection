@@ -7,6 +7,8 @@ import {
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { CourseDatabase } from '../src/main/db'
 import { registerIpc } from '../src/main/ipc'
+import { parseTrainingPlan } from '../src/main/jwxs/trainingPlan'
+import { parseTrainingSnapshot } from '../src/shared/trainingSnapshot'
 import { channels, type PlannerApi, type SyncProgress } from '../src/shared/types'
 import '../src/preload'
 import { sampleCourse } from './fixtures'
@@ -279,6 +281,37 @@ it('取消文件选择不写盘、不新建，后端拒绝删除末套方案', a
   expect(await api.importPlanJson()).toBeNull()
   expect(await api.deletePlan(id)).toBe(false)
   expect(await api.listPlans()).toHaveLength(1)
+})
+
+it('保存修改后的个人培养方案，只写入可重新导入的字段，不访问教务或更改课表', async () => {
+  const { win, crawler, jsonPath, pngPath, id } = setupFiles()
+  const before = await api.getPlanItems(id)
+  const plan = parseTrainingPlan(readFileSync(new URL('./fixtures/planCompletion.html', import.meta.url), 'utf8'))
+  plan.name = '计算机/示例'
+  plan.courses[0] = { ...plan.courses[0], kch: '00123', kcm: '概率论与数理统计', xf: 3.5 }
+  const data = { ...plan, studentId: 'DEMO_ONLY', courses: plan.courses.map(row => ({ ...row, score: 90 })) }
+  // @ts-expect-error 不允许页面附带保存路径
+  await expect(api.exportTrainingPlan(data, jsonPath)).rejects.toThrow('参数数量')
+  await expect(api.exportTrainingPlan({ ...data, courses: [] })).rejects.toThrow('个人培养方案格式')
+  expect(dialog.showSaveDialog).not.toHaveBeenCalled()
+  vi.mocked(dialog.showSaveDialog)
+    .mockResolvedValueOnce({ canceled: true, filePath: jsonPath })
+    .mockResolvedValueOnce({ canceled: false, filePath: pngPath })
+    .mockResolvedValueOnce({ canceled: false, filePath: jsonPath })
+  expect(await api.exportTrainingPlan(data)).toBe(false)
+  await expect(api.exportTrainingPlan(data)).rejects.toThrow('扩展名')
+  expect(existsSync(jsonPath) || existsSync(pngPath)).toBe(false)
+  expect(await api.exportTrainingPlan(data)).toBe(true)
+  expect(dialog.showSaveDialog).toHaveBeenCalledWith(win, expect.objectContaining({
+    defaultPath: '培养方案-计算机_示例.json',
+    filters: [expect.objectContaining({ extensions: ['json'] })],
+    properties: ['showOverwriteConfirmation']
+  }))
+  const saved = readFileSync(jsonPath, 'utf8')
+  expect(JSON.parse(saved)).toEqual(plan)
+  expect(parseTrainingSnapshot(saved)).toEqual(plan)
+  expect(crawler.fetchTrainingPlan).not.toHaveBeenCalled()
+  expect(await api.getPlanItems(id)).toEqual(before)
 })
 
 it('拒绝任意路径参数、非当前方案、非法字节及损坏 PNG，校验失败不调用对话框', async () => {

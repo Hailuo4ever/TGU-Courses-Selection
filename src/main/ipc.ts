@@ -6,7 +6,7 @@ import type { CourseDatabase } from './db'
 import type { JwxsAuth } from './jwxs/auth'
 import type { JwxsCrawler } from './jwxs/crawler'
 import { PlanFileError } from './planBackup'
-import { openPlanFile, savePlanFile } from './planFiles'
+import { openPlanFile, savePlanFile, saveTrainingPlan } from './planFiles'
 
 type RequestName = Exclude<keyof PlannerApi, 'onSyncProgress' | 'onUpdateProgress'>
 type Handler<K extends RequestName> = (
@@ -99,6 +99,7 @@ export function registerIpc(
   handle('exportPlanJson', (win, ...args) =>
     fileRequest(args, 1, () => savePlanFile(win, db, required(args[0]), 'json')))
   handle('importPlanJson', (win, ...args) => fileRequest(args, 0, () => openPlanFile(win, db)))
+  handle('exportTrainingPlan', (win, ...args) => fileRequest(args, 1, () => saveTrainingPlan(win, args[0])))
 
   handle('getSessionStatus', () => auth.getSessionStatus())
   handle('openLoginWindow', win => {

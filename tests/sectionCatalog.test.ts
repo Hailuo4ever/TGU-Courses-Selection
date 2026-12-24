@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchCatalog, plannedSections } from '../src/shared/sectionCatalog'
+import { courseChoices, findCourseChoices, matchCatalog, plannedSections } from '../src/shared/sectionCatalog'
 import type { StudyCourse } from '../src/shared/studyPlan'
 import type { CourseSection, Semester, TrainingPlan } from '../src/shared/types'
 import { sampleCourse } from './fixtures'
@@ -17,6 +17,25 @@ function section(kch: string, kcm: string, patch: Partial<CourseSection> = {}): 
 }
 
 describe('培养方案与开课班次', () => {
+  it('按课程主名找出本学期可替换的不同课号，合并班次，保留真实学分，未经选择不自动替换', () => {
+    const name = '概率论与数理统计'
+    const plan = { ...sports, kch: '007', kcm: name + 'C' }
+    const first = section('008', name, { xf: 3 })
+    const all = [
+      first, first, { ...first, kxh: '02' }, section('009', '应用' + name + 'B', { xf: 4 }),
+      section('010', name, { zxjxjhh: '其他学期' }), section('011', '代数')
+    ]
+    const choices = courseChoices(local.zxjxjhh, all)
+    expect(findCourseChoices(choices, plan.kcm)).toMatchObject([
+      { kch: '008', xf: 3, count: 2 }, { kch: '009', xf: 4, count: 1 }
+    ])
+    expect(findCourseChoices(choices, '００９').map(c => c.kch)).toEqual(['009'])
+    const { groups, aliases, unmatched } = matchCatalog(local, term, [plan], all)
+    expect(unmatched.has(plan.kch)).toBe(true)
+    expect(groups.has(plan.kch)).toBe(false)
+    expect(aliases.size).toBe(0)
+  })
+
   it('工作台只列当前开课且在整份方案中的教学班，保留补修课、已通过课程、未指定学期和体育分项', () => {
     const base = { kch: '001', kcm: '写作', xf: 2, attribute: null, groupId: '1', status: null }
     const plan: TrainingPlan = {

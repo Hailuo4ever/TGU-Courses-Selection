@@ -1,4 +1,5 @@
 import { parseAcademicTerm } from './academicTerm'
+import { courseNameKey, courseNameStem } from './courseName'
 import type { StudyCourse } from './studyPlan'
 import type { CourseSection, Semester, TrainingPlan } from './types'
 
@@ -21,17 +22,24 @@ function catalogStatus(semester: Semester | null, term: string): SectionCatalog[
   return 'ready'
 }
 
-function title(raw: string) {
-  return raw.normalize('NFKC').replace(/\s+/g, '').toLowerCase()
-}
-
 type PlannedCourse = Pick<StudyCourse, 'kch' | 'kcm' | 'xf'> & { conflict?: boolean }
 
 function sportsProject(parent: PlannedCourse, section: CourseSection) {
-  const name = title(parent.kcm)
-  const project = title(section.kcm)
+  const name = courseNameKey(parent.kcm)
+  const project = courseNameKey(section.kcm)
   return !parent.conflict && /^(?:大学)?体育\([一二三四五六七八九十0-9]+\)$/.test(name) &&
     parent.xf === section.xf && project.startsWith(name) && /\p{L}/u.test(project.slice(name.length))
+}
+
+function uniqueSections(termId: string, sections: readonly CourseSection[]) {
+  const unique = new Map<string, CourseSection>()
+  for (const section of sections) {
+    if (section.zxjxjhh !== termId || !section.kch.trim()) continue
+    const key = JSON.stringify([section.kch, section.kxh])
+    if (unique.has(key)) continue
+    unique.set(key, section)
+  }
+  return [...unique.values()]
 }
 
 function indexSections(
@@ -39,12 +47,8 @@ function indexSections(
 ) {
   const aliases = new Map<string, string>()
   const direct = new Map<string, CourseSection[]>()
-  const unique = new Map<string, CourseSection>()
-  for (const section of sections) {
-    if (section.zxjxjhh !== termId || !section.kch.trim()) continue
-    const key = JSON.stringify([section.kch, section.kxh])
-    if (unique.has(key)) continue
-    unique.set(key, section)
+  const unique = uniqueSections(termId, sections)
+  for (const section of unique) {
     const bucket = direct.get(section.kch) ?? []
     bucket.push(section)
     direct.set(section.kch, bucket)
@@ -57,7 +61,7 @@ function indexSections(
       aliases.set(code, parent.kch)
     }
   }
-  return { sections: [...unique.values()], aliases }
+  return { sections: unique, aliases }
 }
 
 /** 工作台按实际开课学期匹配整份方案，修读建议、已通过状态都不限制查课。 */
@@ -67,7 +71,7 @@ export function plannedSections(termId: string, plan: TrainingPlan, sections: re
   for (const row of [...plan.courses, ...guidance]) {
     const previous = planned.get(row.kch)
     if (!previous) planned.set(row.kch, row)
-    else if (previous.xf !== row.xf || title(previous.kcm) !== title(row.kcm)) {
+    else if (previous.xf !== row.xf || courseNameKey(previous.kcm) !== courseNameKey(row.kcm)) {
       // 跨学期同号信息不一致时仍按原号查课，不据此推断体育分项。
       planned.set(row.kch, { ...row, conflict: true })
     }
@@ -93,16 +97,34 @@ export function matchCatalog(
     const group = groups.get(key) ?? []
     group.push(section)
     groups.set(key, group)
-    names.add(title(section.kcm))
+    names.add(courseNameKey(section.kcm))
   }
 
-  // 例如“创新创业思维训练C2”和“创新创业思维训练”。同一主名下的不同版本互不替代。
-  const withoutVersion = (name: string) => name.replace(/(?<=\p{Script=Han})[a-z]\d*$/u, '')
-  const baseNames = new Set(Array.from(names, withoutVersion))
+  const titles = [...names]
   for (const row of rows) {
     if (groups.has(row.kch)) continue
-    const name = title(row.kcm)
-    if (name && (baseNames.has(name) || names.has(withoutVersion(name)))) unmatched.add(row.kch)
+    const name = courseNameStem(row.kcm)
+    if (name && titles.some(title => title.includes(name))) unmatched.add(row.kch)
   }
   return { status, groups, aliases: index.aliases, unmatched }
+}
+
+export type CourseChoice = Pick<CourseSection, 'kch' | 'kcm' | 'xf' | 'kkxsm'> & { count: number }
+
+/** 只列出当前课程库的真实课程号。候选名称相近不代表可以直接互认学分。 */
+export function courseChoices(termId: string, sections: readonly CourseSection[]): CourseChoice[] {
+  const choices = new Map<string, CourseChoice>()
+  for (const { kch, kcm, xf, kkxsm } of uniqueSections(termId, sections)) {
+    const key = JSON.stringify([kch, kcm, xf])
+    const current = choices.get(key)
+    if (current) current.count++
+    else choices.set(key, { kch, kcm, xf, kkxsm, count: 1 })
+  }
+  return [...choices.values()]
+}
+
+export function findCourseChoices(choices: readonly CourseChoice[], query: string) {
+  const stem = courseNameStem(query)
+  const code = courseNameKey(query)
+  return choices.filter(row => courseNameKey(row.kcm).includes(stem) || courseNameKey(row.kch).includes(code))
 }

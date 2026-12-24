@@ -10,9 +10,10 @@ import { sessionIssue, trainingPlanSummary } from './sync'
 
 interface AccountDialogProps {
   session: SessionStatus | null
-  onChange: (session: SessionStatus) => void
+  onChange: (session: SessionStatus, logout?: boolean) => void
   onClose: () => void
   onPlan?: (plan: TrainingPlan) => void
+  confirmDiscard?: () => boolean
 }
 
 const activity = {
@@ -23,7 +24,7 @@ const activity = {
   logout: '正在注销本地会话…'
 }
 
-export function AccountDialog({ session, onChange, onClose, onPlan }: AccountDialogProps) {
+export function AccountDialog({ session, onChange, onClose, onPlan, confirmDiscard }: AccountDialogProps) {
   const [cookieMode, setCookieMode] = useState(false)
   const [busy, setBusy] = useState<keyof typeof activity | null>(null)
   const [notice, setNotice] = useState('')
@@ -33,6 +34,7 @@ export function AccountDialog({ session, onChange, onClose, onPlan }: AccountDia
 
   async function run(action: keyof typeof activity) {
     if (busy) return
+    if ((action === 'fetchTrainingPlan' || action === 'logout') && confirmDiscard && !confirmDiscard()) return
     setBusy(action)
     setNotice('')
     setSummary('')
@@ -50,7 +52,7 @@ export function AccountDialog({ session, onChange, onClose, onPlan }: AccountDia
       if (input.current) input.current.value = ''
       const result = await request
       if (result.authenticated || action === 'logout') {
-        onChange(result)
+        onChange(result, action === 'logout')
         onClose()
         setCookieMode(false)
       } else if (result.cancelled) {
@@ -128,7 +130,7 @@ export function AccountDialog({ session, onChange, onClose, onPlan }: AccountDia
                   onClick={() => run('fetchTrainingPlan')}>抓取个人培养方案</button>
               </div>
               <p className="mt-3 text-[13px] leading-5 text-(color:--body)">
-                注销或退出后会清除培养方案，已同步课程和本地课表会保留。
+                注销或退出后会清除当前培养方案，请先保存修改。已同步课程和本地课表会保留。
               </p>
               {summary && <p role="status" data-testid="training-plan-summary"
                 className="mt-3 rounded-md bg-(--soft) p-3 leading-6 whitespace-pre-line">{summary}</p>}

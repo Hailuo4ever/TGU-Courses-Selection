@@ -31,10 +31,13 @@ export function Planner({ data, access, training, pending, changePlan, managePla
   const { semester, plan, plans, courses, items, bells, dictionaries } = data
   const { authenticated, currentTerm, onSetup } = access
   const [activeWeek, setActiveWeek] = useState<ActiveWeek>(null)
-  // 仅限制左侧课程列表。已保存的方案、诊断及导出仍从完整的本地课程库读取。
+  // 方案内教学班优先，其余本学期开课仍可检索。近似课名不改变课程归属。
   const candidates = useMemo(() => {
-    if (!authenticated || !currentTerm || currentTerm !== semester?.zxjxjhh || !training) return null
-    return plannedSections(currentTerm, training, courses)
+    if (!authenticated || !currentTerm || currentTerm !== semester?.zxjxjhh) return null
+    const planned = training && plannedSections(currentTerm, training, courses)
+    const codes = new Set(planned?.map(course => course.kch))
+    const others = courses.filter(course => course.zxjxjhh === currentTerm && !codes.has(course.kch))
+    return { courses: planned ? planned.concat(others) : others, planned }
   }, [authenticated, currentTerm, semester, training, courses])
   const catalog = useMemo(() => new Map(courses.map(c => [sectionId(c), c])), [courses])
   const study = useMemo(() => {
@@ -81,14 +84,14 @@ export function Planner({ data, access, training, pending, changePlan, managePla
       <main className="workspace" data-dragging={!!dragging} data-collapsed={collapsed}>
         <div className="search-pane" id="search-pane" hidden={collapsed}>
           {candidates ? (
-            <CourseSearch key={search.revision} initialCode={search.kch} courses={candidates} bells={bells}
+            <CourseSearch key={search.revision} initialCode={search.kch} {...candidates} bells={bells}
               dictionaries={dictionaries} summary={summary} canEdit={!!plan}
               pending={pending} changePlan={changePlan} />
           ) : !diagnosing && (
             <section className="panel onboarding h-full" aria-label="课程列表">
               <div className="empty-icon"><BookOpenRegular fontSize={30} /></div>
               <h2>课程列表</h2>
-              <p>{authenticated ? '选择学期后查看培养方案内的开课班次。' : '登录后选择学期，查看培养方案内的课程。'}</p>
+              <p>{authenticated ? '选择学期后查看全部开课班次。' : '登录后选择学期，查看该学期的全部课程。'}</p>
               <button className={primary + ' mt-2'} onClick={onSetup} disabled={!!pending}>
                 {authenticated ? <><CalendarMonthRegular fontSize={16} />选择当前学期</> : <><PersonRegular fontSize={16} />连接教务账号</>}
               </button>

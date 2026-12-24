@@ -1,8 +1,9 @@
 import { createHardConflictChecker, endPeriod } from './conflictEngine'
+import { courseNameKey, courseNameStem } from './courseName'
 import type { ActiveWeek, CourseFilters, CourseSection } from './types'
 
 function teacherText(value: string): string {
-  return value.replaceAll('*', '').trim().toLowerCase()
+  return value.normalize('NFKC').replaceAll('*', '').trim().toLowerCase()
 }
 
 export function filterCourses(
@@ -12,8 +13,9 @@ export function filterCourses(
   activeWeek: ActiveWeek = null
 ): CourseSection[] {
   const keyword = teacherText(filters.keyword ?? '')
+  const keywordName = courseNameStem(keyword)
   const department = filters.kkxsh?.trim()
-  const name = filters.kcm?.trim().toLowerCase()
+  const name = courseNameStem(filters.kcm ?? '')
   const code = filters.kch?.trim()
   const sequence = filters.kxh?.trim()
   const category = filters.kclb?.trim()
@@ -23,10 +25,11 @@ export function filterCourses(
   const conflicts = filters.noHardConflict ? createHardConflictChecker(selected, activeWeek) : null
 
   return courses.filter(course => {
-    if (keyword && ![course.kcm, course.kch, course.teachers_norm, course.raw_jsm]
+    const title = keyword || name ? courseNameKey(course.kcm) : ''
+    if (keyword && !title.includes(keywordName) && ![course.kch, course.teachers_norm, course.raw_jsm]
       .some(value => teacherText(value).includes(keyword))) return false
     if (department && department !== course.kkxsh) return false
-    if (name && !course.kcm.toLowerCase().includes(name)) return false
+    if (name && !title.includes(name)) return false
     if (code && !course.kch.includes(code)) return false
     if (sequence && !course.kxh.includes(sequence)) return false
     if (category && category !== course.kclbdm && category !== course.kclbmc) return false

@@ -2,17 +2,21 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CalendarClockRegular } from '@fluentui/react-icons/headless/svg/calendar-clock'
 import { CheckmarkRegular } from '@fluentui/react-icons/headless/svg/checkmark'
 import { DismissRegular } from '@fluentui/react-icons/headless/svg/dismiss'
+import { EditRegular } from '@fluentui/react-icons/headless/svg/edit'
 import { PinOffRegular } from '@fluentui/react-icons/headless/svg/pin-off'
 import { PinRegular } from '@fluentui/react-icons/headless/svg/pin'
 import { SearchRegular } from '@fluentui/react-icons/headless/svg/search'
 import { detectConflicts } from '../../shared/conflictEngine'
+import { courseNameKey, courseNameStem } from '../../shared/courseName'
 import { projectedAreas, requiredAreas } from '../../shared/publicElectives'
 import type { StudyContext } from '../../shared/scheduleReview'
+import type { CourseChoice } from '../../shared/sectionCatalog'
 import { pinId, sectionOptions, shortSections, type Pins, type SectionOption } from '../../shared/sectionOptions'
 import type { StudyCourse } from '../../shared/studyPlan'
 import type { BellPeriod } from '../../shared/types'
 import type { SaveSchedule } from './plans'
 import { ScheduleReview } from './ScheduleReview'
+import type { EditRequest } from './TrainingCourseEditor'
 import { primary, secondary } from './session/Dialog'
 import { conflictDetails, formatReportWeeks, locationOf, slotWeeks, slotClock, slotTime, when } from './workspace'
 
@@ -23,6 +27,8 @@ interface PickerProps {
   bells: BellPeriod[]
   pins: Pins
   onPins: (pins: Pins) => void
+  choices: CourseChoice[]
+  edit: (request: EditRequest) => void
 }
 
 export function SectionPicker(props: PickerProps) {
@@ -48,10 +54,11 @@ function statusOf(options: SectionOption[], nearName: boolean) {
   return { available, blocked, unknown, label, nearName }
 }
 
-function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
+function Choices({ study, bells, initial, pins, onPins, onSave, choices, edit }: PickerProps) {
   const { outline: { courses: rows }, extra, catalog, electives } = study
   const [review, setReview] = useState(false)
-  const [extras, setExtras] = useState(false)
+  const [showExtras, setExtras] = useState(false)
+  const extras = showExtras && extra.length > 0
   const [chosen, setChosen] = useState(initial)
   const [query, setQuery] = useState('')
   const [onlyAvailable, setOnlyAvailable] = useState(false)
@@ -70,10 +77,18 @@ function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
     const label = area !== undefined ? '公选' : row.kind === '待确认' ? row.kind : row.attribute
     return { ...row, area, kindLabel: label, group, ...statusOf(group, catalog.unmatched.has(row.kch)) }
   }), [courses, options, catalog, electives, extras])
-  const keyword = query.trim().toLowerCase()
+  const keyword = courseNameKey(query)
+  const stem = courseNameStem(query)
   const visible = list.filter(row => (!onlyAvailable || row.available) &&
-    [row.kcm, row.kch, ...row.groups, row.area ?? ''].some(value => value.toLowerCase().includes(keyword)))
+    (courseNameKey(row.kcm).includes(stem) ||
+      [row.kch, ...row.groups, row.area ?? ''].some(value => courseNameKey(value).includes(keyword))))
   const active = visible.find(row => row.kch === chosen) ?? visible.find(row => row.available) ?? visible[0]
+  const related = useMemo(() => {
+    if (!active) return []
+    const name = courseNameStem(active.kcm)
+    return choices.filter(c => (catalog.aliases.get(c.kch) ?? c.kch) !== active.kch &&
+      courseNameKey(c.kcm).includes(name))
+  }, [active, choices, catalog])
   const selected = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     const current = selected.current
@@ -163,6 +178,8 @@ function Choices({ study, bells, initial, pins, onPins, onSave }: PickerProps) {
         </div>
       </section>
       {active ? <SectionList key={active.kch} course={active} bells={bells} lock={pins.get(active.kch)}
+        related={related} edit={choice => edit({ row: active, term: extras ? '' : study.term, choice,
+          onApplied: code => visit(code, extras) })}
         showAll={showAll} setShowAll={setShowAll} choose={lock => update(active.kch, lock)} />
         : <section className="panel picker-empty">请调整课程范围或搜索条件</section>}
     </div>
@@ -176,15 +193,19 @@ interface SectionListProps {
   showAll: boolean
   setShowAll: (show: boolean) => void
   choose: (lock?: string | null) => void
+  related: CourseChoice[]
+  edit: (choice?: CourseChoice) => void
 }
 
-function SectionList({ course, bells, lock, showAll, setShowAll, choose }: SectionListProps) {
+function SectionList({ course, bells, lock, showAll, setShowAll, choose, related, edit }: SectionListProps) {
   const { kcm, kch, xf, group, available, blocked, unknown } = course
   const short = useMemo(() => shortSections(group.map(o => o.section)), [group])
   const [query, setQuery] = useState('')
-  const keyword = query.trim().toLowerCase()
+  const keyword = courseNameKey(query)
+  const stem = courseNameStem(query)
   const visible = group.filter(({ state, section: s }) => (showAll || state === 'available') &&
-    [s.kcm, s.kch, s.kxh, s.teachers_norm, ...s.slots.map(slotTime)].some(value => value.toLowerCase().includes(keyword)))
+    (courseNameKey(s.kcm).includes(stem) ||
+      [s.kch, s.kxh, s.teachers_norm, ...s.slots.map(slotTime)].some(value => courseNameKey(value).includes(keyword))))
   const list = useRef<HTMLDivElement>(null)
   const locked = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -194,7 +215,10 @@ function SectionList({ course, bells, lock, showAll, setShowAll, choose }: Secti
   return <section className="panel picker-detail">
     <div className="picker-heading">
       <div>
-        <h3>{kcm} <code>{kch}</code></h3>
+        <h3>{kcm} <code>{kch}</code>
+          <button className="icon-button" title="编辑课程" aria-label={'编辑' + kcm}
+            data-action="edit-picked-course" onClick={() => edit()}><EditRegular fontSize={17} /></button>
+        </h3>
         <p>{xf} 学分
           {typeof lock === 'string'
             ? <b>{available > 1 ? (available - 1) + ' 个可换班次' : '已固定班次'}</b>
@@ -209,6 +233,15 @@ function SectionList({ course, bells, lock, showAll, setShowAll, choose }: Secti
         {lock === null ? '解除固定' : lock === undefined ? '固定课程' : '放宽为任意班'}
       </button>
     </div>
+    {!!related.length && <div className="related-courses">
+      <span>相近课程 · 点击替换</span>
+      <div>
+        {related.map(item => <button key={JSON.stringify([item.kch, item.kcm, item.xf])}
+          data-related-course={item.kch} title="查看并替换培养方案中的课程" onClick={() => edit(item)}>
+          {item.kcm} · {item.kch} · {item.xf} 学分 · {item.count} 个班次
+        </button>)}
+      </div>
+    </div>}
     {!!group.length && <div className="picker-tools">
       <label className="study-search">
         <SearchRegular fontSize={18} /><input type="search" aria-label="搜索班次" placeholder="教师、班号、星期、项目"
@@ -220,7 +253,7 @@ function SectionList({ course, bells, lock, showAll, setShowAll, choose }: Secti
     <div className="section-list" ref={list}>
       {!visible.length && <div className="study-blank" role="status">
         {!group.length ? course.nearName
-          ? '有相近课程，但课程号不同。请向教务核实能否替代。'
+          ? '原课程号没有开课记录。核对后可点击上方相近课程，替换个人培养方案中的课程。'
           : '未查到本学期班次，请核对开课通知和同步时间。'
           : !showAll && !available ? <>{blocked ? '暂无与固定课程兼容的班次。' : '教务尚未公布完整上课时间。'}
             <button className="text-button" onClick={() => setShowAll(true)}>查看全部班次</button></>

@@ -134,15 +134,15 @@ function makeCatalog(fixture) {
     const KCH = String(12000000 + i)
     records.push({
       ...database, KCH, KXH: '01',
-      KCM: ['数据结构', '计算机网络', '操作系统', '软件工程'][i % 4]
+      KCM: i === 100 ? '概率论与数理统计' : i === 101 ? '概率论与数理统计B'
+        : ['数据结构', '计算机网络', '操作系统', '软件工程'][i % 4]
     })
     details.set(KCH + '-01', details.get('11610503-02'))
   }
   return { records, pageContext, details }
 }
 
-// The first 60 sections include two courses with two sections each. The rest
-// share names with planned courses but must stay outside the results.
+// Only the first 60 sections are in the plan. Other courses can share their names.
 const plannedSections = 60
 
 // Install the intercept before any renderer code runs, so a startup probe also fails the test.
@@ -319,7 +319,7 @@ async function checkTrainingPlan(page, offline) {
   console.log('Manual training plan fetch, summary and unchanged course database passed')
 }
 
-async function exerciseWorkbench(waitFor, total) {
+async function exerciseWorkbench(waitFor, total, plannedCount) {
   const find = selector => document.querySelector(selector)
   const card = key => `[data-course="${key}"]`
   const chosen = key => `[data-plan-course="${key}"]`
@@ -366,7 +366,7 @@ async function exerciseWorkbench(waitFor, total) {
   try {
     click('confirm-term')
     await waitFor(() => count(total) && find(card(first)) && !find('dialog[open]'),
-      '同步所选学期并显示培养方案内的教学班', 45000)
+      '同步所选学期并默认显示全学期教学班', 45000)
   } finally {
     unsubscribe()
   }
@@ -402,8 +402,12 @@ async function exerciseWorkbench(waitFor, total) {
   await waitFor(() => count(0), '排除未命中节次的课程')
   click('reset')
   await waitFor(() => count(total), '清除全部组合条件')
+  const onlyPlan = find('#conditions input[name="plannedOnly"]')
+  if (onlyPlan.checked) throw new Error('默认应检索全部教学班')
+  onlyPlan.click()
+  await waitFor(() => count(plannedCount) && find(card(first)), '仅看培养方案内的教学班')
   click('next-page')
-  await waitFor(() => !find(card(first)) && document.querySelectorAll('[data-course]').length === total - 50,
+  await waitFor(() => !find(card(first)) && document.querySelectorAll('[data-course]').length === plannedCount - 50,
     '下一页仅展示培养方案内剩余的教学班')
   const width = find('.overview').clientWidth
   click('toggle-search')
@@ -411,9 +415,24 @@ async function exerciseWorkbench(waitFor, total) {
   click('toggle-search')
   await waitFor(() => find('.search-pane').offsetWidth && !find(card(first)) &&
     find('.pager input').value === '2' && !find('#conditions').hidden, '恢复筛选与页码')
-  fill('kch', String(12000000 + total))
-  await waitFor(() => count(0) && !find('[data-course]'), '同名的方案外课程不能通过课号搜到')
+  const sameName = course => course.kcm === '操作系统'
+  const outside = courses.slice(plannedCount).find(sameName)
+  const outsideCard = card(outside.kch + '-' + outside.kxh)
+  fill('kch', outside.kch)
+  await waitFor(() => count(0) && !find('[data-course]'), '仅看方案内时排除同名的方案外课程')
+  onlyPlan.click()
+  await waitFor(() => count(1) && find(outsideCard), '取消范围限制后按原课号找到方案外教学班')
   fill('kch', '')
+  fill('keyword', '操作 系统Ｃ２')
+  const names = courses.filter(sameName).length
+  await waitFor(() => count(names) && find(card('11610330-02')) && find(outsideCard),
+    '按课程主名找到方案内外全部同名教学班')
+  onlyPlan.click()
+  const inPlan = courses.slice(0, plannedCount).filter(sameName).length
+  await waitFor(() => count(inPlan) && find(card('11610330-02')) && !find(outsideCard),
+    '同名不改变课程归属')
+  click('reset')
+  await waitFor(() => count(total) && !onlyPlan.checked, '重置后恢复全学期范围并清空关键词')
   fill('kcm', '高级语言')
   await waitFor(() => count(2) && find(card(first)) && find(card(other)), '课程名筛选并回到首页')
   fill('kxh', '04')
@@ -448,7 +467,7 @@ async function exerciseWorkbench(waitFor, total) {
   await waitFor(() => count(1) && find(card('00130293-666'))?.innerText.includes('无固定排课时间'),
     '三位课序号与无排课教学班')
   click('reset')
-  await waitFor(() => count(total) && !find('input[name="noHardConflict"]').checked, '恢复方案内全部课程')
+  await waitFor(() => count(total) && !find('input[name="noHardConflict"]').checked, '恢复本学期全部教学班')
   await add(first)
   await add('00130292-01')
   await add('11210010-03')
@@ -1229,10 +1248,20 @@ async function checkSectionPicker(page, offline) {
     action('sections').click()
     await waitFor(() => find('.study-panels [data-study-course="11610123"]'), '回到培养方案')
     action('planner').click()
+    const fullPage = () => document.querySelectorAll('[data-course]').length === 50 &&
+      find('[data-course="11610328-01"]') && find('[data-course="00130292-01"]')
     await waitFor(() => action('planner').getAttribute('aria-pressed') === 'true' &&
+      fullPage(), '回到排课工作台默认显示方案内外教学班')
+    action('filters').click()
+    await waitFor(() => !find('#conditions').hidden, '展开新方案的课程范围筛选')
+    find('input[name="plannedOnly"]').click()
+    await waitFor(() =>
       document.querySelectorAll('[data-course]').length === 6 && find('[data-course="11610328-01"]') &&
       !find('[data-course="00130292-01"]'),
-    '回到排课工作台并按新打开的培养方案刷新列表')
+    '仅看方案内时使用新打开的培养方案')
+    action('reset').click()
+    await waitFor(fullPage, '恢复全学期教学班')
+    action('filters').click()
   })
   assert.deepEqual(await readAllPlans(page), saved, '解除固定后所有课表方案与条目保持原样')
   assert.equal(offline.requests(), requests, '选班只读取本地课表')
@@ -1331,13 +1360,112 @@ async function checkSchedule(page, offline, original) {
   console.log('Schedule generation, cancellation, separate save and required course audit passed')
 }
 
+async function checkTrainingEdits(win, offline) {
+  const page = win.webContents
+  const before = await readAllPlans(page)
+  const count = offline.requests()
+  const file = join(electron.app.getPath('userData'), 'training.json')
+  const { dialog } = electron
+  const original = dialog.showSaveDialog
+  dialog.showSaveDialog = async (parent, options) => {
+    assert.equal(parent, win)
+    assert.equal(options.title, '导出个人培养方案')
+    return { canceled: false, filePath: file }
+  }
+  try {
+    await runInPlanner(page, async ({ waitFor, find, all, click, action, select }) => {
+      click('study')
+      await waitFor(() => action('study').ariaPressed === 'true', '进入培养方案')
+      if (find('.picker-grid')) click('sections')
+      await waitFor(() => action('add-training'), '学期编辑入口')
+      click('add-training')
+      await waitFor(() => find('dialog [name="trainingName"]'), '新增方案课程')
+      const fill = (name, value) => {
+        const field = find('dialog [name="' + name + '"]')
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, value)
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      fill('trainingName', '概率论与数理统计C')
+      fill('trainingCode', '000C')
+      fill('trainingCredits', '2')
+      select(find('[name="trainingAttribute"]'), '必修')
+      select(find('[name="trainingGroup"]'), '0')
+      click('apply-training')
+      await waitFor(() => find('[data-study-course="000C"]')?.innerText.includes('有相近课'), '仅提示相近课')
+      find('[data-study-course="000C"] .section-link').click()
+      await waitFor(() => all('[data-related-course]').length === 2 && action('pin-course').disabled,
+        '未确认前不会把相近课直接作为原课固定')
+      find('[data-related-course="12000100"]').click()
+      await waitFor(() => all('dialog [data-catalog-code]').length === 2 &&
+        find('[name="trainingCode"]').value === '12000100' &&
+        find('[name="trainingName"]').value === '概率论与数理统计' &&
+        find('[name="trainingCredits"]').value === '3', '带 C 的计划课程可选无后缀和 B 版课程')
+    })
+    await captureMinimum(page, 'smoke-training-editor', '.training-editor, .editor-catalog, #training-editor')
+    await runInPlanner(page, async ({ waitFor, find, click, action }) => {
+      click('cancel-training-edit')
+      await waitFor(() => !find('dialog') && find('[data-pick-course="000C"]'), '取消不修改原课程')
+      find('[data-related-course="12000100"]').click()
+      await waitFor(() => action('apply-training'), '重新选择同名课')
+      click('apply-training')
+      await waitFor(() => find('[data-pick-course="12000100"][aria-pressed="true"]') &&
+        find('[data-pin="11610503"]') && find('[data-pin="11610123"]') && action('pin-course').disabled,
+        '替换后保留其他固定课并检测与数据库课的时间冲突')
+      click('clear-pins')
+      await waitFor(() => !find('dialog, [data-pick-course="000C"]') &&
+        find('[data-pick-section="12000100-01"]') && !action('pin-course').disabled, '按替换后的课号选班')
+      click('pin-course')
+      await waitFor(() => find('[data-pin="12000100"]'), '固定新课程')
+      click('sections')
+      await waitFor(() => action('export-training').dataset.dirty === 'true' && find('[data-study-course="12000100"]'),
+        '返回清单保留课程变更')
+      click('export-training')
+      await waitFor(() => action('export-training').dataset.dirty === 'false', '导出个人培养方案')
+    })
+    const json = readFileSync(file, 'utf8')
+    const course = JSON.parse(json).courses.find(c => c.kch === '12000100')
+    assert.deepEqual(course, {
+      kch: '12000100', kcm: '概率论与数理统计', xf: 3, attribute: '必修',
+      groupId: '0', termName: '2026-2027学年秋', status: '尚未修读'
+    })
+    await runInPlanner(page, async ({ waitFor, find, click, action }, json) => {
+      find('[data-study-course="12000100"] [data-action="edit-training"]').click()
+      await waitFor(() => action('remove-training'), '编辑清单中的课程')
+      click('remove-training')
+      await waitFor(() => action('confirm-remove-training'), '确认移出课程')
+      click('confirm-remove-training')
+      await waitFor(() => !find('dialog, [data-study-course="12000100"]') &&
+        !action('sections').innerText.includes('已固定'), '移出后同时解除固定')
+      const confirm = window.confirm
+      window.confirm = () => true
+      const data = new DataTransfer()
+      data.items.add(new File([json], 'training.json', { type: 'application/json' }))
+      const input = find('input[aria-label="选择培养方案 JSON"]')
+      input.files = data.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      await waitFor(() => find('[data-study-course="12000100"]') && action('export-training').dataset.dirty === 'false',
+        '导出的培养方案可重新导入')
+      window.confirm = confirm
+      click('planner')
+      await waitFor(() => find('[data-course="12000100-01"]') && action('planner').ariaPressed === 'true',
+        '工作台使用编辑后的课号')
+    }, json)
+  } finally {
+    dialog.showSaveDialog = original
+  }
+  assert.deepEqual(await readAllPlans(page), before, '修改培养方案不更改任何已存课表')
+  assert.equal(offline.requests(), count, '修改培养方案不访问教务')
+  console.log('Course replacement, add/remove, pins and training JSON round-trip passed')
+}
+
 async function checkWorkbench(win, offline) {
   const page = win.webContents
-  const { rendered, ...result } = await runInPage(page, exerciseWorkbench, plannedSections)
+  const total = 2725
+  const { rendered, ...result } = await runInPage(page, exerciseWorkbench, total, plannedSections)
   assert.equal(rendered, 50)
   assert.deepEqual(result, {
     phases: ['index', 'schedule', 'list', 'details', 'saving', 'done'],
-    completed: 2725, count: 2725, sequence: '04', slots: 4,
+    completed: total, count: total, sequence: '04', slots: 4,
     selected: ['11610123-04', '00130292-01', '11210010-03']
   })
   console.log('Term confirmation, automatic sync, plan filtering, compact cards and plan edits passed',
@@ -1404,6 +1532,7 @@ async function checkWorkbench(win, offline) {
   console.log('Off-week drop without ghosts and active plan across same-semester refresh passed')
   await checkSectionPicker(page, offline)
   await checkSchedule(page, offline, imported)
+  await checkTrainingEdits(win, offline)
 
   await runInPage(page, async waitFor => {
     document.querySelector('[data-action="connect"]').click()
@@ -1513,7 +1642,7 @@ async function checkWindow() {
           'listPlans', 'createPlan', 'createSchedule', 'clonePlan', 'renamePlan', 'deletePlan',
           'getPlanItems', 'addPlanItem', 'removePlanItem', 'exportPlanPng', 'exportPlanJson', 'importPlanJson',
           'getSessionStatus', 'openLoginWindow', 'loginWithCookie', 'logout',
-          'fetchTrainingPlan', 'startSync', 'cancelSync', 'onSyncProgress'
+          'fetchTrainingPlan', 'exportTrainingPlan', 'startSync', 'cancelSync', 'onSyncProgress'
         ].sort())
         assert.equal(result.health.ok, true)
         assert.equal(result.health.bellPeriods, 10)

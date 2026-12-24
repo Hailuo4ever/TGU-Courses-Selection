@@ -265,6 +265,7 @@ export interface PlannerApi {
   exportPlanPng(planId: string, png: Uint8Array): Promise<boolean>
   exportPlanJson(planId: string): Promise<boolean>
   importPlanJson(): Promise<Plan | null>
+  exportTrainingPlan(plan: TrainingPlan): Promise<boolean>
 
   getSessionStatus(): Promise<SessionStatus>
   openLoginWindow(): Promise<SessionStatus>
@@ -301,6 +302,7 @@ export const channels = {
   exportPlanPng: 'plans:export-png',
   exportPlanJson: 'plans:export-json',
   importPlanJson: 'plans:import-json',
+  exportTrainingPlan: 'training:export-json',
   getSessionStatus: 'auth:status',
   openLoginWindow: 'auth:open-login',
   loginWithCookie: 'auth:cookie',

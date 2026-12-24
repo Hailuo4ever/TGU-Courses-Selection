@@ -77,6 +77,19 @@
 .picker-heading p b, .picker-heading p span { margin-left: 12px; }
 .picker-heading p span { color: var(--warning); }
 .picker-heading code { margin-left: 6px; }
+.picker-heading .icon-button { margin-left: 4px; vertical-align: middle; }
+.related-courses {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 0 var(--study-pad) 14px;
+  font-size: 13px;
+  flex: none;
+}
+.related-courses > span { flex: none; color: var(--muted); }
+.related-courses > div { display: grid; gap: 4px; max-height: 76px; overflow: auto; scrollbar-width: thin; }
+.related-courses button { text-align: left; color: var(--brand); padding-block: 2px; outline-offset: -2px; }
+.related-courses button:hover { text-decoration: underline; }
 .picker-tools { padding: 0 var(--study-pad) var(--study-pad); }
 .picker-tools .study-search { width: min(54%, 325px); }
 .section-list { border-top: 1px solid var(--edge); }

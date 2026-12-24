@@ -109,6 +109,7 @@
 
 .conflict-switch { cursor: pointer; gap: 9px; }
 .conflict-switch input { cursor: pointer; width: 16px; height: 16px; }
+#conditions .conflict-switch { grid-column: 1 / -1; width: fit-content; margin-top: 2px; font-size: 13px; }
 .result-toolbar {
   padding-inline: calc(var(--inset) + 2px);
   min-height: 50px;

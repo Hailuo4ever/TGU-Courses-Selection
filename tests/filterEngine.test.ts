@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { courseNameKey, courseNameStem } from '../src/shared/courseName'
 import { filterCourses } from '../src/shared/filterEngine'
 import { sampleCourse } from './fixtures'
 
@@ -32,6 +33,29 @@ describe('教务原生检索', () => {
     expect(filterCourses(courses, { kcm: 'eB 设' })).toEqual([b])
     expect(filterCourses(courses, { kch: ' 0013 ' })).toEqual([b])
     expect(filterCourses(courses, { kch: ' 6101 ' })).toEqual([a])
+  })
+
+  it.each(['keyword', 'kcm'] as const)('%s 以课程主名作包含检索，不限版本或开课院系', field => {
+    const title = '概率论与数理统计'
+    const classes = [
+      { ...a, kcm: title },
+      { ...b, kcm: title + ' Ｃ' },
+      { ...b, kcm: '应用' + title + 'B2（双语）', kch: '0003' }
+    ]
+    for (const query of [title, title + 'C', title + 'ｃ', title + '（C）', '概率论 与数理 统计 Ｃ２']) {
+      expect(filterCourses([...classes, a], { [field]: query })).toEqual(classes)
+    }
+    expect(filterCourses(classes, { [field]: title + 'c2', kch: '0003' })).toEqual([classes[2]])
+    expect(filterCourses([b], { [field]: 'ＷＥＢ设计' })).toEqual([b])
+  })
+
+  it('仅检索时省略中文课名的版本，英文单词、编程语言、学期序号保持可区分', () => {
+    expect(courseNameKey('数学 Ｃ２')).toBe('数学c2')
+    expect(courseNameStem('数学 Ｃ２')).toBe('数学')
+    for (const value of ['C语言', 'C2', '编程Python', '学术英语Ⅰ', '高数Ⅱ', '英语2', '大学体育（二）', '英语（Ⅰ）']) {
+      expect(courseNameStem(value)).toBe(courseNameKey(value))
+    }
+    expect(filterCourses([{ ...a, kcm: '大学英语' }], { keyword: '大学英语Ⅰ' })).toEqual([])
   })
 
   it('课序号支持两位、三位与部分输入', () => {

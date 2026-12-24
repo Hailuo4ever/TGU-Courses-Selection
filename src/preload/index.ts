@@ -33,6 +33,7 @@ const api: PlannerApi = {
   exportPlanPng: (id, png) => ipcRenderer.invoke(channels.exportPlanPng, id, png),
   exportPlanJson: id => ipcRenderer.invoke(channels.exportPlanJson, id),
   importPlanJson: () => ipcRenderer.invoke(channels.importPlanJson),
+  exportTrainingPlan: (...args) => ipcRenderer.invoke(channels.exportTrainingPlan, ...args),
   getSessionStatus: () => ipcRenderer.invoke(channels.getSessionStatus),
   openLoginWindow: () => ipcRenderer.invoke(channels.openLoginWindow),
   loginWithCookie: rawCookie => ipcRenderer.invoke(channels.loginWithCookie, rawCookie),

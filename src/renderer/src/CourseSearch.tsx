@@ -4,13 +4,14 @@ import { ChevronDoubleRightRegular } from '@fluentui/react-icons/headless/svg/ch
 import { ChevronLeftRegular } from '@fluentui/react-icons/headless/svg/chevron-left'
 import { ChevronRightRegular } from '@fluentui/react-icons/headless/svg/chevron-right'
 import { SearchInfoRegular } from '@fluentui/react-icons/headless/svg/search-info'
+import { courseNameStem } from '../../shared/courseName'
 import { filterCourses } from '../../shared/filterEngine'
-import type { CourseFilters } from '../../shared/types'
 import { CourseCard } from './CourseCard'
-import { Filters } from './Filters'
+import { Filters, type SearchFilters } from './Filters'
 import { coursePage, sectionId, type ChangePlan, type PlanSummary, type Workspace } from './workspace'
 
 interface SearchProps extends Pick<Workspace, 'courses' | 'dictionaries' | 'bells'> {
+  planned: Workspace['courses'] | null
   summary: PlanSummary
   canEdit: boolean
   pending: string | null
@@ -18,7 +19,7 @@ interface SearchProps extends Pick<Workspace, 'courses' | 'dictionaries' | 'bell
 }
 
 interface Query {
-  filters: CourseFilters
+  filters: SearchFilters
   page: number
 }
 
@@ -29,7 +30,7 @@ export function CourseSearch({ dictionaries, initialCode, ...props }: SearchProp
   const deferred = useDeferredValue(query)
   return (
     <div className="panel course-search">
-      <Filters filters={query.filters} dictionaries={dictionaries} bells={props.bells}
+      <Filters filters={query.filters} hasPlan={!!props.planned} dictionaries={dictionaries} bells={props.bells}
         setFilters={filters => setQuery({ filters, page: 1 })} />
       <Results {...props} query={deferred} noHardConflict={!!query.filters.noHardConflict} setQuery={setQuery} />
     </div>
@@ -71,23 +72,25 @@ interface ResultsProps extends Omit<SearchProps, 'dictionaries'> {
 
 // 输入先更新表单。候选集只依赖本地目录、筛选条件和方案，不订阅教务进度。
 const Results = memo(function Results({
-  courses, bells, summary, query, noHardConflict, setQuery, pending, canEdit, changePlan
+  courses, planned, bells, summary, query, noHardConflict, setQuery, pending, canEdit, changePlan
 }: ResultsProps) {
   const list = useRef<HTMLDivElement>(null)
   const { filters } = query
-  const matches = useMemo(() => filterCourses(courses, filters, summary.selected, summary.activeWeek),
-    [courses, filters, summary.selected, summary.activeWeek])
+  const source = filters.plannedOnly && planned ? planned : courses
+  const matches = useMemo(() => filterCourses(source, filters, summary.selected, summary.activeWeek),
+    [source, filters, summary.selected, summary.activeWeek])
   const { rows, page, pages } = coursePage(matches, query.page)
   const ambiguous = useMemo(() => {
     const codes = new Map<string, string>()
     const names = new Set<string>()
     for (const { kch, kcm } of courses) {
-      if (codes.has(kcm) && codes.get(kcm) !== kch) names.add(kcm)
-      else codes.set(kcm, kch)
+      const name = courseNameStem(kcm)
+      if (codes.has(name) && codes.get(name) !== kch) names.add(name)
+      else codes.set(name, kch)
     }
     return names
   }, [courses])
-  const codeFilter = (filters.kch?.trim() || filters.keyword?.trim())?.toLowerCase()
+  const codeFilter = (filters.kch?.trim() || filters.keyword?.trim())?.normalize('NFKC').toLowerCase()
 
   useLayoutEffect(() => {
     list.current?.scrollTo(0, 0)
@@ -115,14 +118,14 @@ const Results = memo(function Results({
           const id = sectionId(course)
           return (
             <CourseCard key={id} course={course} bells={bells} summary={summary}
-              showCode={ambiguous.has(course.kcm) || (!!codeFilter && course.kch.toLowerCase().includes(codeFilter))}
+              showCode={ambiguous.has(courseNameStem(course.kcm)) || (!!codeFilter && course.kch.toLowerCase().includes(codeFilter))}
               disabled={!canEdit || !!pending} changePlan={changePlan} />
           )
         })}
         {!rows.length && (
           <section className="empty-results">
             <SearchInfoRegular fontSize={26} />
-            <h3>{courses.length ? '没有符合条件的教学班' : '本学期未匹配到培养方案内的课程'}</h3>
+            <h3>{courses.length ? '没有符合条件的教学班' : '本学期暂无已同步的教学班'}</h3>
             {courses.length > 0 && (
               <button className="text-button" onClick={() => setQuery({ filters: {}, page: 1 })}>重置筛选</button>
             )}

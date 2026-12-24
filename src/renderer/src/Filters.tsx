@@ -78,18 +78,23 @@ function DepartmentSelect({ options, value, onChange }: DepartmentProps) {
   )
 }
 
-interface FiltersProps {
-  filters: CourseFilters
-  dictionaries: DictionaryEntry[]
-  bells: BellPeriod[]
-  setFilters: (next: CourseFilters) => void
+export interface SearchFilters extends CourseFilters {
+  plannedOnly?: boolean
 }
 
-export function Filters({ filters, dictionaries, bells, setFilters }: FiltersProps) {
+interface FiltersProps {
+  filters: SearchFilters
+  hasPlan: boolean
+  dictionaries: DictionaryEntry[]
+  bells: BellPeriod[]
+  setFilters: (next: SearchFilters) => void
+}
+
+export function Filters({ filters, hasPlan, dictionaries, bells, setFilters }: FiltersProps) {
   const [expanded, setExpanded] = useState(!!filters.kch)
   const activeCount = Object.entries(filters).filter(([key, value]) =>
     key !== 'keyword' && key !== 'noHardConflict' && (typeof value === 'string' ? value.trim() : value)).length
-  function update(changes: CourseFilters) {
+  function update(changes: SearchFilters) {
     setFilters({ ...filters, ...changes })
   }
 
@@ -155,6 +160,11 @@ export function Filters({ filters, dictionaries, bells, setFilters }: FiltersPro
         {select('period', '节次', bells.map(b => ({
           code: b.period, label: '第 ' + b.period + ' 节', hint: b.start_time + '–' + b.end_time
         })))}
+        {hasPlan && <label className="conflict-switch">
+          <input type="checkbox" role="switch" name="plannedOnly" checked={!!filters.plannedOnly}
+            onChange={event => update({ plannedOnly: event.target.checked })} />
+          仅看培养方案内
+        </label>}
       </div>
     </section>
   )

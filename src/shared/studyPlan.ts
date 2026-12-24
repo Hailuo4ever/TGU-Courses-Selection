@@ -12,11 +12,11 @@ export interface StudyCourse {
   conflict: boolean
 }
 
-function termKey(raw: string | null): string {
+export function termKey(raw: string | null): string {
   return raw ? parseAcademicTerm(raw)?.key ?? raw.trim() : ''
 }
 
-function guideKey(term: GuidanceTerm): string {
+export function guideKey(term: GuidanceTerm): string {
   return parseAcademicTerm(term.zxjxjhm)?.key ?? parseAcademicTerm(term.zxjxjhh)?.key ?? term.zxjxjhm
 }
 

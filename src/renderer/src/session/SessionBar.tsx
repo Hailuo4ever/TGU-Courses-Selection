@@ -104,7 +104,7 @@ export function WorkspaceViews({ semester, courses, bells, disabled, onSynced, m
   const [account, setAccount] = useState<'account' | 'training' | null>(null)
   const [choosing, setChoosing] = useState<View | 'training' | null>(null)
   const [currentTerm, setCurrentTerm] = useState<string | null>(null)
-  const [snapshot, setSnapshot] = useState<{ plan: TrainingPlan, revision: number, local: boolean } | null>(null)
+  const [snapshot, setSnapshot] = useState<{ plan: TrainingPlan, revision: number, local: boolean, dirty: boolean } | null>(null)
   const [generation, setGeneration] = useState(0)
 
   const saveSchedule: SaveSchedule = async command => {
@@ -116,14 +116,15 @@ export function WorkspaceViews({ semester, courses, bells, disabled, onSynced, m
   }
 
   function showPlan(plan: TrainingPlan, local = false, destination: View = 'study') {
-    setSnapshot(previous => ({ plan, revision: (previous?.revision ?? 0) + 1, local }))
+    setSnapshot(previous => ({ plan, revision: (previous?.revision ?? 0) + 1, local, dirty: false }))
     setView(destination)
   }
 
-  function changeSession(next: SessionStatus | null) {
-    // 离线打开方案后再登录同步开课数据，仍可接着选班。退出已连接的账号时清空。
-    if (!next?.authenticated && (session?.authenticated || !snapshot?.local)) setSnapshot(null)
+  function changeSession(next: SessionStatus | null, logout = false) {
     if (!next?.authenticated) {
+      // 主动注销清空当前账户的方案。会话过期时把未保存的修改留在本次窗口内，仍可导出。
+      if (snapshot?.dirty && !logout) setSnapshot({ ...snapshot, local: true })
+      else if (logout || session?.authenticated || !snapshot?.local) setSnapshot(null)
       setCurrentTerm(null)
       setChoosing(null)
     } else if (!session?.authenticated || !next.semesters?.some(term => term.zxjxjhh === currentTerm)) {
@@ -142,6 +143,7 @@ export function WorkspaceViews({ semester, courses, bells, disabled, onSynced, m
   }
 
   const connect = () => setAccount('account')
+  const confirmDiscard = () => !snapshot?.dirty || window.confirm('培养方案有未导出的修改。继续会丢失这些修改，仍要继续吗？')
   const authenticated = !!session?.authenticated
   const access = { authenticated, currentTerm, onSetup: authenticated ? () => setChoosing('planner') : connect }
   return (
@@ -155,12 +157,17 @@ export function WorkspaceViews({ semester, courses, bells, disabled, onSynced, m
           onChoose={chooseTerm} onSynced={onSynced} />
       </SessionBar>
       {account && <AccountDialog session={session} onChange={changeSession}
-        onPlan={showPlan} onClose={() => setAccount(null)} />}
+        onPlan={showPlan} confirmDiscard={confirmDiscard} onClose={() => setAccount(null)} />}
       <div className={view === 'study' ? 'contents' : 'hidden'}>
         <StudyWorkspace key={snapshot?.revision + ':' + currentTerm} plan={snapshot?.plan ?? null}
           useCurrentTerm={!!currentTerm} semester={semester}
           courses={courses} bells={bells} onPlan={plan => showPlan(plan, true)}
-          onSave={saveSchedule} onFetch={() => setAccount('training')} />
+          dirty={!!snapshot?.dirty} confirmDiscard={confirmDiscard}
+          onEdit={plan => setSnapshot(previous => previous && { ...previous, plan, dirty: true })}
+          onExported={plan => setSnapshot(previous => previous?.plan === plan ? { ...previous, dirty: false } : previous)}
+          onSave={saveSchedule} onFetch={() => {
+            if (authenticated || confirmDiscard()) setAccount('training')
+          }} />
       </div>
       <div className={view === 'planner' ? 'contents' : 'hidden'}>{children(snapshot?.plan ?? null, generation, access)}</div>
       <RepositoryLink />
