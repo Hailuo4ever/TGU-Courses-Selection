@@ -6,9 +6,14 @@ const form = '<form name="ktkbform"></form>'
 const semester = (options = '') => '<select name="zxjxjhh">' + options + '</select>'
 
 describe('教务课程课表主页', () => {
-  it.each(['<title>登录</title>', form, semester()])('登录标志不齐时拒绝 %s', html => {
-    expect(parseSession(html)).toEqual({ authenticated: false })
+  it.each(['<title>登录</title>', '<form action="/login"><input type="password"></form>'])('登录页表示会话失效 %s', html => {
+    expect(parseSession(html)).toEqual({ authenticated: false, expired: true })
     expect(() => parseIndex(html)).toThrow('AUTH_EXPIRED')
+  })
+
+  it.each([form, semester(), '<title>教务维护中</title>'])('页面不完整时拒绝使用并保留凭据 %s', html => {
+    expect(parseSession(html)).toEqual({ authenticated: false, reason: expect.any(String) })
+    expect(() => parseIndex(html)).toThrow('教务课程课表页面无法识别')
   })
 
   it('顶部欢迎语中的姓名仅用于会话状态，无可用学期与会话过期分开处理', () => {

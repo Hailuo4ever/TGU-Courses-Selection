@@ -2,6 +2,8 @@ import type { PlannerApi, SyncProgress, TrainingPlan } from '../../../shared/typ
 
 const messages = new Map([
   ['AUTH_EXPIRED', '教务会话已失效，请重新连接教务账号后再同步。'],
+  ['AUTH_EXPIRED SESSION_CLEAR_FAILED', '教务会话已过期，清理失败，请重试注销本地会话。'],
+  ['SESSION_CLEAR_FAILED', '未能清除本机保存的教务会话，请重试注销。'],
   ['SYNC_CANCELLED', '已取消同步，本地课程和方案未更改。'],
   ['SEMESTER_UNAVAILABLE', '教务可选学期已变化，请在账号中重新检测当前会话。'],
   ['TRAINING_PLAN_INVALID', '无法识别个人培养方案，请在教务系统中核对方案完成情况。'],
@@ -24,7 +26,7 @@ export function sessionIssue(error: unknown) {
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   const detail = raw.replace(/^(?:Error(?: invoking remote method '[^']+')?:\s*)+/, '')
   const code = detail.split(/[\s:]/, 1)[0]
-  const message = messages.get(code)
+  const message = messages.get(detail) ?? messages.get(code)
   if (message) return { code, message }
   // 不回显未经筛选的 IPC 异常，其中可能含有请求参数。
   if (/^教务(?:请求超时|网络请求失败|响应读取失败)/.test(detail)) {

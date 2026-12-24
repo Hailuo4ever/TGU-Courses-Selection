@@ -2,6 +2,7 @@ import { BrowserWindow, session } from 'electron'
 import type { SessionStatus } from '../../shared/types'
 import { INDEX_URL, JWXS_ORIGIN, JwxsHttp, type JwxsFetch } from './http'
 import { parseSession } from './parse'
+import { clearSession, loadSession, saveSession } from './savedSession'
 
 const loginUrl = JWXS_ORIGIN + '/login'
 const jwxsHost = new URL(JWXS_ORIGIN).hostname
@@ -34,7 +35,7 @@ function schoolPage(raw: string): URL | null {
 }
 
 export class JwxsAuth {
-  private readonly store = session.fromPartition('persist:jwxs', { cache: false })
+  private readonly store = session.fromPartition('jwxs', { cache: false })
   readonly fetch: JwxsFetch = (url, init) => this.store.fetch(url, init)
   private readonly http = new JwxsHttp(this.fetch)
   private active?: { controller: AbortController, task: Promise<SessionStatus> }
@@ -50,10 +51,18 @@ export class JwxsAuth {
     return !!this.active || !!this.clearing
   }
 
-  private async exclusive(run: (controller: AbortController) => Promise<SessionStatus>): Promise<SessionStatus> {
+  private async exclusive(
+    action: 'check' | 'login', run: (controller: AbortController) => Promise<SessionStatus>
+  ): Promise<SessionStatus> {
     if (this.busy) throw new Error('AUTH_BUSY')
     const controller = new AbortController()
-    const task = run(controller)
+    // 等待最终验证和保存完成再允许更新重启。登录窗口中途的导航探测不保存。
+    const task = run(controller).then(async status => {
+      if (!status.authenticated) return status
+      if (controller.signal.aborted) return { authenticated: false, cancelled: true }
+      const result = await this.remember(status, action)
+      return controller.signal.aborted ? { authenticated: false, cancelled: true } : result
+    })
     this.active = { controller, task }
     try {
       return await task
@@ -62,21 +71,60 @@ export class JwxsAuth {
     }
   }
 
+  private async remember(status: SessionStatus, action: 'check' | 'login'): Promise<SessionStatus> {
+    try {
+      await saveSession(await this.store.cookies.get({ url: INDEX_URL }))
+      return status
+    } catch {
+      // 仅复查时可保留原密文。切换账号后若写入失败，不能在下次启动时自动登录旧账号。
+      if (action === 'login') {
+        try {
+          await clearSession()
+        } catch {
+          return { ...status, remembered: false, reason: '未能替换本机保存的账号，请注销本地会话后重试。' }
+        }
+      }
+      return { ...status, remembered: false }
+    }
+  }
+
   private async probe(controller: AbortController): Promise<SessionStatus> {
     try {
       return parseSession(await this.http.index(controller))
     } catch (error) {
-      if (error instanceof Error && error.message === 'AUTH_EXPIRED') return { authenticated: false }
+      if (error instanceof Error && error.message === 'AUTH_EXPIRED') return { authenticated: false, expired: true }
       return { authenticated: false, reason: '未能验证教务会话，请检查网络后重试' }
     }
   }
 
   getSessionStatus(): Promise<SessionStatus> {
-    return this.exclusive(controller => this.probe(controller))
+    return this.exclusive('check', async controller => {
+      const { cookies } = this.store
+      let restoring = false
+      try {
+        // 手动检测和窗口重载时优先使用当前会话，避免用旧凭据覆盖服务器更新的值。
+        if (!(await cookies.get({ url: INDEX_URL })).length) {
+          const saved = await loadSession()
+          if (!saved) return { authenticated: false }
+          if (!saved.length) return this.expired()
+          restoring = true
+          for (const cookie of saved) {
+            controller.signal.throwIfAborted()
+            await cookies.set(cookie)
+          }
+        }
+      } catch {
+        // 下次检测应重新加载整组凭据，不能用写入到一半的 Cookie 判定会话失效。
+        if (restoring) await this.store.clearData()
+        return { authenticated: false, reason: '无法恢复本地教务会话，请重试或重新登录' }
+      }
+      const status = await this.probe(controller)
+      return status.expired ? this.expired() : status
+    })
   }
 
   openLoginWindow(parent: BrowserWindow): Promise<SessionStatus> {
-    return this.exclusive(({ signal }) => new Promise(resolve => {
+    return this.exclusive('login', ({ signal }) => new Promise(resolve => {
       const child = new BrowserWindow({
         parent, title: '教务系统登录', width: 1050, height: 780, autoHideMenuBar: true,
         webPreferences: {
@@ -131,7 +179,7 @@ export class JwxsAuth {
   }
 
   loginWithCookie(rawCookie: string): Promise<SessionStatus> {
-    return this.exclusive(async controller => {
+    return this.exclusive('login', async controller => {
       let pairs
       try {
         pairs = parseCookies(rawCookie)
@@ -157,7 +205,7 @@ export class JwxsAuth {
         }
         for (const [name, value] of pairs) {
           controller.signal.throwIfAborted()
-          await cookies.set({ url, name, value, path: '/', httpOnly: true })
+          await cookies.set({ url, name, value, path: '/', httpOnly: true, secure: true })
           written.push(name)
         }
         const status = await this.probe(controller)
@@ -178,13 +226,22 @@ export class JwxsAuth {
     })
   }
 
+  private async expired(): Promise<SessionStatus> {
+    try {
+      await clearSession(this.store)
+      return { authenticated: false, expired: true }
+    } catch {
+      return { authenticated: false, expired: true, reason: '教务会话已过期，清理失败，请重试注销本地会话。' }
+    }
+  }
+
   logout(): Promise<SessionStatus> {
     if (this.clearing) return this.clearing
     this.active?.controller.abort()
     // 先等尚在写入或回滚的 Cookie 结束，以免注销后又恢复旧值。
     this.clearing = (async () => {
       await this.active?.task.catch(() => {})
-      await this.store.clearData()
+      await clearSession(this.store)
       return { authenticated: false }
     })().finally(() => { this.clearing = undefined })
     return this.clearing

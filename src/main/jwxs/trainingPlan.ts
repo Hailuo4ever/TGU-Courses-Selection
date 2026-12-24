@@ -1,5 +1,6 @@
 import { load, type CheerioAPI } from 'cheerio'
 import type { GuidanceTerm, TrainingCourse, TrainingGroup, TrainingPlan } from '../../shared/types'
+import { isLoginPage } from './parse'
 
 function invalid(): never {
   // 丢弃原文及 JSON.parse 的错误片段，教务响应可能包含学生身份、成绩和考试日期。
@@ -8,9 +9,7 @@ function invalid(): never {
 
 function page(html: string): CheerioAPI {
   const $ = load(html)
-  if ($('title').text().includes('登录') || $('form[action*="/login"] input[type=password]').length) {
-    throw new Error('AUTH_EXPIRED')
-  }
+  if (isLoginPage($)) throw new Error('AUTH_EXPIRED')
   if (/^\s*\{/.test(html) && /"status"\s*:\s*"?203\b/.test(html)) throw new Error('URP_203')
   return $
 }

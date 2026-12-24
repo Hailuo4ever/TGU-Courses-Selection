@@ -43,7 +43,7 @@ function setup() {
     busy: false, getSessionStatus: vi.fn(), openLoginWindow: vi.fn(),
     loginWithCookie: vi.fn(), logout: vi.fn()
   }
-  const crawler = { running: false, fetchTrainingPlan: vi.fn(), startSync: vi.fn(), cancelSync: vi.fn() }
+  const crawler = { running: false, fetchTrainingPlan: vi.fn(), startSync: vi.fn().mockResolvedValue(undefined), cancelSync: vi.fn() }
   const updater = {
     version: '0.3.0', check: vi.fn(), download: vi.fn(), cancel: vi.fn(), install: vi.fn()
   }
@@ -157,14 +157,32 @@ it('登录使用主窗口作为父窗口，与同步互斥，注销先停止同�
   await api.openLoginWindow()
   expect(auth.openLoginWindow).toHaveBeenCalledWith(win)
   auth.busy = true
+  await expect(api.installUpdate()).resolves.toMatchObject({ status: 'error' })
   await expect(api.startSync()).rejects.toThrow('AUTH_BUSY')
   expect(crawler.startSync).not.toHaveBeenCalled()
   auth.busy = false
   crawler.running = true
+  await expect(api.getSessionStatus()).rejects.toThrow('SYNC_BUSY')
   await expect(api.openLoginWindow()).rejects.toThrow('SYNC_BUSY')
   await expect(api.loginWithCookie('a=b')).rejects.toThrow('SYNC_BUSY')
   await api.logout()
   expect(crawler.cancelSync).toHaveBeenCalledBefore(auth.logout)
+})
+
+it.each(['startSync', 'fetchTrainingPlan'] as const)('%s 只在教务会话过期时清除凭据', async action => {
+  const { auth, crawler } = setup()
+  crawler[action].mockRejectedValueOnce(new Error('教务网络请求失败')).mockRejectedValueOnce(new Error('AUTH_EXPIRED'))
+  await expect(api[action]()).rejects.toThrow('教务网络请求失败')
+  expect(auth.logout).not.toHaveBeenCalled()
+  await expect(api[action]()).rejects.toThrow('AUTH_EXPIRED')
+  expect(auth.logout).toHaveBeenCalledOnce()
+})
+
+it('清理失败仍通知页面登录已失效，不回传底层错误', async () => {
+  const { auth, crawler } = setup()
+  crawler.startSync.mockRejectedValueOnce(new Error('AUTH_EXPIRED'))
+  auth.logout.mockRejectedValueOnce(new Error('private-value'))
+  await expect(api.startSync()).rejects.toThrow(/^AUTH_EXPIRED SESSION_CLEAR_FAILED$/)
 })
 
 it('同步只允许省略学期或传入一个有效的学期号，保留前导零', async () => {
@@ -213,7 +231,7 @@ it('进度只传数据，取消订阅仅移除对应监听，主窗跳转后停�
   const second = vi.fn()
   const unsubscribe = api.onSyncProgress(first)
   api.onSyncProgress(second)
-  crawler.startSync.mockImplementation((send: (p: SyncProgress) => void) => {
+  crawler.startSync.mockImplementation(async (send: (p: SyncProgress) => void) => {
     send(progress)
     expect(unsubscribe()).toBeUndefined()
     send(progress)

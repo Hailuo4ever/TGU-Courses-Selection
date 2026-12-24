@@ -5,6 +5,11 @@ function isCoursePage($: CheerioAPI): boolean {
   return $('form[name="ktkbform"]').length > 0 && $('select[name="zxjxjhh"]').length > 0
 }
 
+// 缺少课表也可能是维护页。只有识别出登录页才能据此删除已保存的会话。
+export function isLoginPage($: CheerioAPI): boolean {
+  return $('title').text().includes('登录') || $('form[action*="/login"] input[type=password]').length > 0
+}
+
 function semesterOptions($: CheerioAPI) {
   const options = new Map<string, SemesterOption>()
   let selected: SemesterOption | undefined
@@ -21,7 +26,8 @@ function semesterOptions($: CheerioAPI) {
 
 export function parseSession(html: string): SessionStatus {
   const $ = load(html)
-  if (!isCoursePage($)) return { authenticated: false }
+  if (isLoginPage($)) return { authenticated: false, expired: true }
+  if (!isCoursePage($)) return { authenticated: false, reason: '未能识别教务页面，请稍后重试' }
   const { semesters } = semesterOptions($)
   // 仅匹配顶部欢迎语中的姓名，不带出学号、页面内容或其他身份信息。
   const greeting = /欢迎(?:您|你)?[\s，,：:]+([\p{Script=Han}·]{2,12}?)(?:同学)?(?=[\s!！,，(（]|$)/u
@@ -47,7 +53,8 @@ function dictionaryBuilder() {
 
 export function parseIndex(html: string, term?: string) {
   const $ = load(html)
-  if (!isCoursePage($)) throw new Error('AUTH_EXPIRED')
+  if (isLoginPage($)) throw new Error('AUTH_EXPIRED')
+  if (!isCoursePage($)) throw new Error('教务课程课表页面无法识别')
 
   // 登录后教务可能更换可用学期。同步时重新核对，避免选定的学期消失后覆盖为另一个学期。
   const { semesters, selected } = semesterOptions($)

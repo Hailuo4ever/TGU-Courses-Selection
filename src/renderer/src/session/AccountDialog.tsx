@@ -24,6 +24,8 @@ const activity = {
   logout: '正在注销本地会话…'
 }
 
+const expiredNotice = '教务会话已过期，请重新登录。'
+
 export function AccountDialog({ session, onChange, onClose, onPlan, confirmDiscard }: AccountDialogProps) {
   const [cookieMode, setCookieMode] = useState(false)
   const [busy, setBusy] = useState<keyof typeof activity | null>(null)
@@ -58,12 +60,13 @@ export function AccountDialog({ session, onChange, onClose, onPlan, confirmDisca
       } else if (result.cancelled) {
         setNotice('已关闭教务登录窗口。')
       } else {
-        if (action === 'getSessionStatus' && !result.reason) onChange(result)
-        setNotice(result.reason ?? '未检测到有效会话，请登录教务系统。')
+        if (action === 'getSessionStatus' && (result.expired || !result.reason)) onChange(result)
+        setNotice(result.reason ?? (result.expired ? expiredNotice : '未检测到有效会话，请登录教务系统。'))
       }
     } catch (error) {
       const issue = sessionIssue(error)
-      if (issue.code === 'AUTH_EXPIRED') onChange({ authenticated: false })
+      if (issue.code === 'AUTH_EXPIRED') onChange({ authenticated: false, expired: true })
+      if (issue.code === 'SESSION_CLEAR_FAILED') onChange({ authenticated: false, reason: issue.message }, true)
       setNotice(issue.message)
     } finally {
       setBusy(null)
@@ -89,6 +92,10 @@ export function AccountDialog({ session, onChange, onClose, onPlan, confirmDisca
 
   const connected = session?.authenticated
   const title = connected ? '教务账号' : cookieMode ? 'Cookie 登录' : '连接教务账号'
+  const warning = session?.reason ?? (session?.remembered === false && connected
+    ? '本次登录有效，但未能保存到本机。下次启动可能需要重新登录。'
+    : session?.expired ? expiredNotice : '')
+  const message = notice || (!busy && !cookieMode && warning)
   return (
     <Dialog title={title} onClose={busy ? undefined : onClose}>
       {cookieMode ? (
@@ -119,7 +126,11 @@ export function AccountDialog({ session, onChange, onClose, onPlan, confirmDisca
         </form>
       ) : (
         <>
-          {connected ? (
+          {!session ? (
+            !busy && <p role="status" className="flex items-center gap-2 text-(color:--body)">
+              <SpinnerIosRegular fontSize={15} className="animate-spin" />正在检测本机保存的教务会话…
+            </p>
+          ) : connected ? (
             <div>
               <div className="flex items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-2 font-medium">
@@ -145,9 +156,14 @@ export function AccountDialog({ session, onChange, onClose, onPlan, confirmDisca
                 onClick={() => { setCookieMode(true); setNotice('') }}>Cookie 登录</button>
             </div>
           )}
+          {session && session.remembered !== false && (
+            <p className="mt-3 text-[13px] leading-5 text-(color:--body)">
+              本机会加密保存教务 Cookie，重启或更新后自动恢复有效会话。注销可清除已保存的 Cookie。
+            </p>
+          )}
           <div className="account-links">
             <button className="text-button"
-              data-action="check-session" disabled={!!busy} onClick={() => run('getSessionStatus')}>
+              data-action="check-session" disabled={!!busy || !session} onClick={() => run('getSessionStatus')}>
               <ArrowSyncRegular fontSize={14} />检测当前会话
             </button>
             <RepositoryLink />
@@ -165,7 +181,7 @@ export function AccountDialog({ session, onChange, onClose, onPlan, confirmDisca
           {cancelling ? '正在取消…' : '取消抓取'}
         </button>}
       </p>}
-      {notice && <p role="alert" className="dialog-alert">{notice}</p>}
+      {message && <p role="alert" className="dialog-alert">{message}</p>}
     </Dialog>
   )
 }

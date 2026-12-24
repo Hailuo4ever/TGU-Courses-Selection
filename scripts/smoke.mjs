@@ -13,15 +13,18 @@ function launch() {
   const dir = mkdtempSync(join(tmpdir(), 'tgu-smoke-'))
   const db = join(dir, 'test.sqlite')
   try {
-    // 工作台重载后仍需连续渲染帧，含窗口被其他应用遮挡的情况。
-    const child = spawnSync(electron, [fileURLToPath(import.meta.url), `--user-data-dir=${dir}`,
-      '--no-error-dialogs', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], {
-      env: { ...process.env, TGU_DB_PATH: db },
-      stdio: 'inherit',
-      timeout: 150000
-    })
-    if (child.error) throw child.error
-    assert.equal(child.status, 0, 'Electron 冒烟检查失败')
+    // 同一临时用户目录连续启动三个进程，验证登录和注销都能跨进程生效。
+    for (const stage of ['login', 'restore', 'workbench']) {
+      // 工作台重载后仍需连续渲染帧，含窗口被其他应用遮挡的情况。
+      const child = spawnSync(electron, [fileURLToPath(import.meta.url), `--user-data-dir=${dir}`,
+        '--no-error-dialogs', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], {
+        env: { ...process.env, TGU_DB_PATH: db, TGU_SMOKE_STAGE: stage },
+        stdio: 'inherit',
+        timeout: 150000
+      })
+      if (child.error) throw child.error
+      assert.equal(child.status, 0, 'Electron 冒烟检查失败：' + stage)
+    }
     assert.ok(existsSync(db), '未生成指定的临时数据库')
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
@@ -145,11 +148,12 @@ function makeCatalog(fixture) {
 // Only the first 60 sections are in the plan. Other courses can share their names.
 const plannedSections = 60
 
-// Install the intercept before any renderer code runs, so a startup probe also fails the test.
+// Install the intercept before any renderer code runs, including automatic session checks.
 function installOfflineFixtures(win) {
   const { app, session } = electron
   assert.equal(app.getPath('userData'), dirname(process.env.TGU_DB_PATH))
-  const store = session.fromPartition('persist:jwxs')
+  const store = session.fromPartition('jwxs')
+  assert.equal(store.isPersistent(), false)
   const origin = 'https://jwxs.tiangong.edu.cn'
   const curriculum = origin + '/student/teachingResources/courseCurriculum'
   const planQuery = origin + '/student/integratedQuery/'
@@ -206,7 +210,7 @@ function installOfflineFixtures(win) {
 }
 
 // The temporary profile has a real partition and cookie jar, but no upstream network.
-async function checkSession(win, { store, origin, index }) {
+async function checkLoginWindow(win, { store, origin }) {
   const { app } = electron
   const page = win.webContents
   const loginWindow = () => new Promise((resolve, reject) => {
@@ -232,9 +236,22 @@ async function checkSession(win, { store, origin, index }) {
   await student.webContents.executeJavaScript("location.assign('/student/home')")
   assert.equal((await login).authenticated, true)
   assert.equal(student.isDestroyed(), true)
-  await store.clearData()
   console.log('HTTPS login detected and login window closed automatically')
+}
 
+async function checkRestoredSession(page, offline) {
+  await runInPage(page, async waitFor => {
+    await waitFor(() => document.querySelector('[data-connected="true"]'), '重启后自动恢复教务账号')
+    if (document.querySelector('dialog')) throw new Error('恢复会话时不应自动打开弹窗')
+  })
+  assert.equal(offline.requests(), 1, '重启后应仅验证一次已保存的会话')
+  assert.deepEqual(await page.session.cookies.get({ url: offline.index }), [])
+  assert.deepEqual(await page.executeJavaScript('window.api.logout()'), { authenticated: false })
+  assert.deepEqual(await offline.store.cookies.get({}), [])
+  console.log('Restored the verified session after restart and logged out')
+}
+
+async function checkSession(page, { store, index }) {
   await runInPage(page, async (waitFor, repository) => {
     document.querySelector('[data-action="connect"]').click()
     await waitFor(() => document.querySelector('[data-action="cookie"]'), '手动登录入口')
@@ -1623,6 +1640,16 @@ async function checkWindow() {
       console.log('Page loaded')
       try {
         const result = await runInPage(page, inspectPage)
+        const stage = process.env.TGU_SMOKE_STAGE
+        if (stage === 'restore') {
+          await checkRestoredSession(page, offline)
+          return app.quit()
+        }
+        if (stage === 'login') {
+          assert.equal(offline.requests(), 0, '首次启动不应自动访问教务')
+          await checkLoginWindow(win, offline)
+          return app.quit()
+        }
         assert.equal(result.repository, pkg.githubUrl)
         const opened = []
         const openExternal = electron.shell.openExternal
@@ -1633,7 +1660,7 @@ async function checkWindow() {
         } finally {
           electron.shell.openExternal = openExternal
         }
-        assert.equal(offline.requests(), 0, '空库启动不应自动访问教务')
+        assert.equal(offline.requests(), 0, '注销后重启空库不应自动访问教务')
         assert.equal(result.isolated, true)
         assert.deepEqual(result.methods, [
           'getAppVersion', 'checkForUpdates', 'downloadUpdate', 'installUpdate', 'cancelUpdate',
@@ -1659,7 +1686,7 @@ async function checkWindow() {
         assert.equal(result.empty, true)
         await captureWorkbench(page, 'smoke-start')
         console.log('Electron', process.versions.electron, 'Node', process.versions.node, result)
-        await checkSession(win, offline)
+        await checkSession(page, offline)
         await checkTrainingPlan(page, offline)
         await checkWorkbench(win, offline)
         app.quit()

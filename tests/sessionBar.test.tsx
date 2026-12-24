@@ -7,7 +7,7 @@ import { SessionBar, WorkspaceViews } from '../src/renderer/src/session/SessionB
 import { SemesterPicker } from '../src/renderer/src/session/SyncButton'
 import { UpdateDialog } from '../src/renderer/src/session/UpdateButton'
 import { observeSync, progressPercent, sessionIssue, trainingPlanSummary } from '../src/renderer/src/session/sync'
-import type { SyncProgress, TrainingPlan } from '../src/shared/types'
+import type { SessionStatus, SyncProgress, TrainingPlan } from '../src/shared/types'
 import type { UpdateInfo, UpdateState } from '../src/shared/updates'
 
 describe('教务同步栏', () => {
@@ -35,7 +35,7 @@ describe('教务同步栏', () => {
   })
 
   it('未登录只展示本地课表学期，登录后要求手动选择，确认后可再切换', () => {
-    const props = { view: 'planner' as const, session: null, onConnect: vi.fn(), onView: vi.fn(),
+    const props = { view: 'planner' as const, session: { authenticated: false }, onConnect: vi.fn(), onView: vi.fn(),
       currentTerm: null, onChoose: vi.fn() }
     const empty = renderToStaticMarkup(<SessionBar semester={null} {...props} />)
     expect(empty).toContain('尚未同步本地课程')
@@ -67,6 +67,8 @@ describe('教务同步栏', () => {
 
   it.each([
     ['AUTH_EXPIRED', '失效'],
+    ['AUTH_EXPIRED SESSION_CLEAR_FAILED', '清理失败'],
+    ['SESSION_CLEAR_FAILED', '重试注销'],
     ['SYNC_CANCELLED', '取消'],
     ['SEMESTER_UNAVAILABLE', '可选学期'],
     ['TRAINING_PLAN_INVALID', '个人培养方案'],
@@ -83,6 +85,39 @@ describe('教务同步栏', () => {
 
   it('未知 IPC 异常不回显潜在敏感内容', () => {
     expect(sessionIssue(new Error('Cookie: sample=demo')).message).not.toContain('sample')
+  })
+})
+
+describe('自动恢复教务会话', () => {
+  const account = (session: SessionStatus | null) => load(renderToStaticMarkup(
+    <AccountDialog session={session} onChange={vi.fn()} onClose={vi.fn()} />
+  ))
+
+  it('恢复期间不重复登录或检测，仍可关闭弹窗或注销', () => {
+    const $ = account(null)
+    expect($('[role=status]').text()).toContain('正在检测')
+    expect($('[data-action=open-login], [data-action=cookie]')).toHaveLength(0)
+    expect($('[data-action=check-session]').is(':disabled')).toBe(true)
+    expect($('[data-action=logout], [aria-label=关闭]').filter(':enabled')).toHaveLength(2)
+  })
+
+  it('会话过期提示重新登录，网络错误保留重试入口', () => {
+    const expired = account({ authenticated: false, expired: true })
+    expect(expired('[role=alert]').text()).toContain('已过期，请重新登录')
+    expect(expired('[data-action=open-login], [data-action=cookie]')).toHaveLength(2)
+    const offline = account({ authenticated: false, reason: '请检查网络后重试' })
+    expect(offline('[role=alert]').text()).toBe('请检查网络后重试')
+    expect(offline('[data-action=check-session]').is(':enabled')).toBe(true)
+  })
+
+  it('说明自动恢复与注销，保存失败时仍可使用当前账号', () => {
+    const login = account({ authenticated: false })
+    expect(login('dialog').text()).toContain('自动恢复')
+    expect(login('dialog').text()).toContain('注销可清除')
+    const temporary = account({ authenticated: true, remembered: false })
+    expect(temporary('[role=alert]').text()).toContain('未能保存到本机')
+    expect(temporary('dialog').text()).not.toContain('自动恢复')
+    expect(temporary('[data-action=fetch-training-plan]').is(':enabled')).toBe(true)
   })
 })
 

@@ -185,6 +185,8 @@ export interface SessionStatus {
   authenticated: boolean
   studentName?: string
   semesters?: SemesterOption[]
+  remembered?: boolean
+  expired?: boolean
   cancelled?: boolean
   reason?: string
 }

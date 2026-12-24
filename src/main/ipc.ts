@@ -101,7 +101,10 @@ export function registerIpc(
   handle('importPlanJson', (win, ...args) => fileRequest(args, 0, () => openPlanFile(win, db)))
   handle('exportTrainingPlan', (win, ...args) => fileRequest(args, 1, () => saveTrainingPlan(win, args[0])))
 
-  handle('getSessionStatus', () => auth.getSessionStatus())
+  handle('getSessionStatus', () => {
+    if (crawler.running) throw new Error('SYNC_BUSY')
+    return auth.getSessionStatus()
+  })
   handle('openLoginWindow', win => {
     if (crawler.running) throw new Error('SYNC_BUSY')
     return auth.openLoginWindow(win)
@@ -115,12 +118,22 @@ export function registerIpc(
     crawler.cancelSync()
     return auth.logout()
   })
+  async function handleSessionError(error: unknown): Promise<never> {
+    if (error instanceof Error && error.message === 'AUTH_EXPIRED') {
+      try {
+        await auth.logout()
+      } catch {
+        throw new Error('AUTH_EXPIRED SESSION_CLEAR_FAILED')
+      }
+    }
+    throw error
+  }
   handle('fetchTrainingPlan', async (win, ...args) => {
     if (args.length) throw new TypeError('获取个人培养方案不接受参数')
     if (auth.busy) throw new Error('AUTH_BUSY')
     if (crawler.running) throw new Error('SYNC_BUSY')
     const frame = win.webContents.mainFrame
-    const plan = await crawler.fetchTrainingPlan()
+    const plan = await crawler.fetchTrainingPlan().catch(handleSessionError)
     if (trustedWindow() !== win || win.webContents.mainFrame !== frame) {
       throw new Error('拒绝向已变更的页面返回个人培养方案')
     }
@@ -135,7 +148,7 @@ export function registerIpc(
     return crawler.startSync(progress => {
       // 同步期间页面可能关闭或跳转，发送前需重新核验接收方。
       if (trustedWindow() === win) win.webContents.send(channels.onSyncProgress, progress)
-    }, term)
+    }, term).catch(handleSessionError)
   })
   handle('cancelSync', () => crawler.cancelSync())
 }

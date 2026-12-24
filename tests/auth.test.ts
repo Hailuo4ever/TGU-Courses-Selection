@@ -1,11 +1,18 @@
 import { EventEmitter, once } from 'node:events'
-import { readFileSync } from 'node:fs'
-import { BrowserWindow, session, type Session } from 'electron'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { app, BrowserWindow, safeStorage, session, type Cookie, type Session } from 'electron'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { JwxsAuth, parseCookies } from '../src/main/jwxs/auth'
 import type { JwxsFetch } from '../src/main/jwxs/http'
 
 vi.mock('electron', () => ({
+  app: { getPath: vi.fn() },
+  safeStorage: {
+    isAsyncEncryptionAvailable: vi.fn(), getSelectedStorageBackend: vi.fn(),
+    encryptStringAsync: vi.fn(), decryptStringAsync: vi.fn()
+  },
   session: { fromPartition: vi.fn() },
   BrowserWindow: vi.fn()
 }))
@@ -18,25 +25,54 @@ const semesters = [
 ]
 const home = origin + '/student/home'
 const expired = () => new Response(null, { status: 302, headers: { Location: '/login' } })
+const valid: Cookie = {
+  name: 'JSESSIONID', value: 'private-value', path: '/', httpOnly: true, sameSite: 'lax', session: true
+}
 
 function setup() {
+  const jar = new Map<string, Cookie>()
   const cookies = {
-    get: vi.fn<Session['cookies']['get']>().mockResolvedValue([]),
-    set: vi.fn<Session['cookies']['set']>().mockResolvedValue(undefined),
-    remove: vi.fn<Session['cookies']['remove']>().mockResolvedValue(undefined)
+    get: vi.fn<Session['cookies']['get']>().mockImplementation(async () => [...jar.values()]),
+    set: vi.fn<Session['cookies']['set']>().mockImplementation(async cookie => {
+      jar.set(cookie.name!, { ...valid, ...cookie, hostOnly: !cookie.domain })
+    }),
+    remove: vi.fn<Session['cookies']['remove']>().mockImplementation(async (_, name) => { jar.delete(name) })
   }
   const fetch = vi.fn<JwxsFetch>().mockImplementation(async () => new Response(html))
   const store = Object.assign(new EventEmitter(), {
-    cookies, fetch, clearData: vi.fn(),
+    cookies, fetch, clearData: vi.fn(async () => jar.clear()),
     setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn()
   })
-  vi.mocked(session.fromPartition).mockReturnValue(store as unknown as Session)
+  const legacy = {
+    cookies: { get: vi.fn<Session['cookies']['get']>().mockResolvedValue([]) },
+    clearData: vi.fn().mockResolvedValue(undefined)
+  }
+  vi.mocked(session.fromPartition).mockImplementation(partition =>
+    (partition === 'jwxs' ? store : legacy) as unknown as Session)
   const auth = new JwxsAuth()
-  expect(session.fromPartition).toHaveBeenCalledWith('persist:jwxs', { cache: false })
-  return { auth, store, cookies, fetch }
+  expect(session.fromPartition).toHaveBeenCalledWith('jwxs', { cache: false })
+  return { auth, store, cookies, fetch, jar, legacy }
 }
 
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => {
+  vi.clearAllMocks()
+  const dir = mkdtempSync(join(tmpdir(), 'tgu-auth-'))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  vi.mocked(app.getPath).mockReturnValue(dir)
+  vi.mocked(safeStorage.isAsyncEncryptionAvailable).mockResolvedValue(true)
+  // 文件只应包含系统加密 API 返回的字节。真实的系统加密和跨进程解密由冒烟测试覆盖。
+  const encrypted = new Map<string, string>()
+  vi.mocked(safeStorage.encryptStringAsync).mockImplementation(async plain => {
+    const key = 'opaque-' + encrypted.size
+    encrypted.set(key, plain)
+    return Buffer.from(key)
+  })
+  vi.mocked(safeStorage.decryptStringAsync).mockImplementation(async buffer => {
+    const result = encrypted.get(buffer.toString())
+    if (!result) throw new Error('private-value')
+    return { result, shouldReEncrypt: false }
+  })
+})
 
 describe('手动 Cookie 登录', () => {
   it('支持可选请求头、值中的等号、空白及尾分号', () => {
@@ -61,14 +97,13 @@ describe('手动 Cookie 登录', () => {
     const result = await auth.loginWithCookie('Cookie: k1=a==; k2=b')
     expect(result).toEqual({ authenticated: true, studentName: '测试姓名', semesters })
     expect(cookies.set.mock.calls).toEqual([
-      [{ url: origin, name: 'k1', value: 'a==', path: '/', httpOnly: true }],
-      [{ url: origin, name: 'k2', value: 'b', path: '/', httpOnly: true }]
+      [{ url: origin, name: 'k1', value: 'a==', path: '/', httpOnly: true, secure: true }],
+      [{ url: origin, name: 'k2', value: 'b', path: '/', httpOnly: true, secure: true }]
     ])
     expect(fetch).toHaveBeenCalledWith(origin + '/student/teachingResources/courseCurriculum/index',
       expect.objectContaining({ method: 'GET', redirect: 'manual', credentials: 'include', cache: 'no-store' }))
     expect(cookies.remove).not.toHaveBeenCalled()
-    fetch.mockResolvedValueOnce(expired())
-    expect(await auth.getSessionStatus()).toEqual({ authenticated: false })
+    expect(await auth.getSessionStatus()).toEqual({ authenticated: true, semesters })
     expect(await auth.logout()).toEqual({ authenticated: false })
     expect(store.clearData).toHaveBeenCalledOnce()
     expect(fetch).toHaveBeenCalledTimes(2)
@@ -137,8 +172,161 @@ describe('手动 Cookie 登录', () => {
   })
 })
 
+describe('记住最近一次验证通过的教务会话', () => {
+  const file = () => join(app.getPath('userData'), 'jwxs-session.enc')
+
+  it('空目录不访问教务，登录后只写密文，重启用教务返回的身份，注销后不再请求', async () => {
+    const first = setup()
+    expect(await first.auth.getSessionStatus()).toEqual({ authenticated: false })
+    expect(first.fetch).not.toHaveBeenCalled()
+    await first.auth.loginWithCookie('JSESSIONID=private-value')
+    expect(readFileSync(file(), 'utf8')).toBe('opaque-0')
+    const next = setup()
+    next.fetch.mockResolvedValueOnce(new Response('<header>欢迎，张同学！</header>' + html))
+    const result = await next.auth.getSessionStatus()
+    expect(result).toEqual({ authenticated: true, studentName: '张同学', semesters })
+    expect(next.cookies.set).toHaveBeenCalledWith(expect.objectContaining({
+      name: valid.name, value: valid.value, url: origin, secure: true, httpOnly: true
+    }))
+    expect(next.cookies.set).toHaveBeenCalledBefore(next.fetch)
+    expect(next.fetch).toHaveBeenCalledOnce()
+    await next.auth.logout()
+    expect(next.legacy.clearData).toHaveBeenCalled()
+    expect(readdirSync(app.getPath('userData'))).toEqual([])
+    const last = setup()
+    expect(await last.auth.getSessionStatus()).toEqual({ authenticated: false })
+    expect(last.fetch).not.toHaveBeenCalled()
+  })
+
+  it('迁移旧分区时限定到教务主机，保存校验后服务器更新的 Cookie', async () => {
+    const first = setup()
+    first.legacy.cookies.get.mockResolvedValueOnce([{ ...valid, domain: '.tiangong.edu.cn' }])
+    first.fetch.mockImplementationOnce(async () => {
+      first.jar.set(valid.name, { ...valid, value: 'rotated' })
+      return new Response(html)
+    })
+    await first.auth.getSessionStatus()
+    expect(first.legacy.cookies.get).toHaveBeenCalledWith({ url: origin + '/student/teachingResources/courseCurriculum/index' })
+    expect(first.cookies.set.mock.calls[0][0]).not.toHaveProperty('domain')
+    expect(first.legacy.clearData).toHaveBeenCalledOnce()
+    const next = setup()
+    await next.auth.getSessionStatus()
+    expect(next.legacy.cookies.get).not.toHaveBeenCalled()
+    expect(next.jar.get(valid.name)?.value).toBe('rotated')
+  })
+
+  it('本地有明确期限的 Cookie 到期后不再发送，清除过期文件', async () => {
+    const first = setup()
+    const now = Date.now()
+    first.jar.set(valid.name, { ...valid, session: false, expirationDate: now / 1000 + 60 })
+    await first.auth.getSessionStatus()
+    const next = setup()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 61_000)
+    try {
+      expect(await next.auth.getSessionStatus()).toEqual({ authenticated: false, expired: true })
+      expect(next.fetch).not.toHaveBeenCalled()
+      expect(readdirSync(app.getPath('userData'))).toEqual([])
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('中途写入失败后可重试整个会话，不能用部分 Cookie 校验', async () => {
+    await setup().auth.loginWithCookie('JSESSIONID=private-value; route=example')
+    const { cookies, auth, jar, fetch } = setup()
+    cookies.set.mockImplementationOnce(async () => { jar.set(valid.name, valid) })
+      .mockRejectedValueOnce(new Error('private-value'))
+    expect(await auth.getSessionStatus()).toEqual({ authenticated: false, reason: expect.any(String) })
+    expect(jar.size).toBe(0)
+    expect(fetch).not.toHaveBeenCalled()
+    expect((await auth.getSessionStatus()).authenticated).toBe(true)
+    expect([...jar.keys()]).toEqual([valid.name, 'route'])
+  })
+
+  it('失败的切换不替换原凭据，成功后仅恢复新账号', async () => {
+    const first = setup()
+    await first.auth.loginWithCookie('JSESSIONID=old')
+    first.fetch.mockResolvedValueOnce(expired())
+    expect((await first.auth.loginWithCookie('JSESSIONID=invalid')).authenticated).toBe(false)
+    const next = setup()
+    await next.auth.getSessionStatus()
+    expect(next.jar.get(valid.name)?.value).toBe('old')
+    await next.auth.loginWithCookie('JSESSIONID=new')
+    const last = setup()
+    await last.auth.getSessionStatus()
+    expect(last.jar.get(valid.name)?.value).toBe('new')
+  })
+
+  it.each([expired, () => new Response(null, { status: 401 }), () => new Response('<title>教务登录</title>')])(
+    '教务确认过期时清除已保存的凭据（%#）', async response => {
+      await setup().auth.loginWithCookie('JSESSIONID=private-value')
+      const next = setup()
+      next.fetch.mockResolvedValueOnce(response())
+      expect(await next.auth.getSessionStatus()).toEqual({ authenticated: false, expired: true })
+      expect(next.jar.size).toBe(0)
+      expect(readdirSync(app.getPath('userData'))).toEqual([])
+    })
+
+  it('临时断网、服务维护不冒充登录成功或抹掉凭据，可以重试', async () => {
+    await setup().auth.loginWithCookie('JSESSIONID=private-value')
+    const next = setup()
+    next.fetch.mockRejectedValueOnce(new Error('private-value')).mockResolvedValueOnce(new Response('系统维护'))
+    for (let i = 0; i < 2; i++) {
+      const result = await next.auth.getSessionStatus()
+      expect(result).toEqual({ authenticated: false, reason: expect.any(String) })
+      expect(result.reason).not.toContain('private-value')
+      expect(readFileSync(file(), 'utf8')).toBe('opaque-0')
+    }
+    expect((await setup().auth.getSessionStatus()).authenticated).toBe(true)
+  })
+
+  it('无法解密时可手动登录，无法加密时不回退到明文或上个账号', async () => {
+    writeFileSync(file(), 'broken')
+    const { auth, fetch } = setup()
+    const result = await auth.getSessionStatus()
+    expect(result.authenticated).toBe(false)
+    expect(result.reason).not.toContain('private-value')
+    expect(fetch).not.toHaveBeenCalled()
+    vi.mocked(safeStorage.isAsyncEncryptionAvailable).mockResolvedValue(false)
+    expect(await auth.loginWithCookie('JSESSIONID=new')).toEqual({ authenticated: true, semesters, remembered: false })
+    expect(safeStorage.encryptStringAsync).not.toHaveBeenCalled()
+    expect(readdirSync(app.getPath('userData'))).toEqual([])
+  })
+
+  it('复查后写入失败保留原密文，切换账号后写入失败清除原密文', async () => {
+    await setup().auth.loginWithCookie('JSESSIONID=old')
+    const { auth } = setup()
+    vi.mocked(safeStorage.encryptStringAsync).mockRejectedValue(new Error('private-value'))
+    expect(await auth.getSessionStatus()).toEqual({ authenticated: true, semesters, remembered: false })
+    expect(readFileSync(file(), 'utf8')).toBe('opaque-0')
+    expect(await auth.loginWithCookie('JSESSIONID=new')).toEqual({ authenticated: true, semesters, remembered: false })
+    expect(readdirSync(app.getPath('userData'))).toEqual([])
+  })
+
+  it('保存期间阻止重启，注销会等待写入结束再删除', async () => {
+    const { auth } = setup()
+    let finish!: (result: Buffer) => void
+    const writing = new Promise<void>(resolve => {
+      vi.mocked(safeStorage.encryptStringAsync).mockImplementationOnce(async () => {
+        resolve()
+        return new Promise<Buffer>(done => { finish = done })
+      })
+    })
+    const login = auth.loginWithCookie('JSESSIONID=private-value')
+    await writing
+    expect(auth.busy).toBe(true)
+    const logout = auth.logout()
+    finish(Buffer.from('encrypted'))
+    expect(await login).toEqual({ authenticated: false, cancelled: true })
+    await logout
+    expect(auth.busy).toBe(false)
+    expect(readdirSync(app.getPath('userData'))).toEqual([])
+  })
+})
+
 function open() {
   const context = setup()
+  context.jar.set(valid.name, valid)
   const parent = new EventEmitter()
   const page = Object.assign(new EventEmitter(), { setWindowOpenHandler: vi.fn() })
   const child = Object.assign(new EventEmitter(), {

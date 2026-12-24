@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { BookOpenRegular } from '@fluentui/react-icons/headless/svg/book-open'
 import { CalendarMonthRegular } from '@fluentui/react-icons/headless/svg/calendar-month'
 import { ChevronDownRegular } from '@fluentui/react-icons/headless/svg/chevron-down'
@@ -58,7 +58,8 @@ function syncLabel(semester: Semester) {
 }
 
 export function SessionBar({ semester, disabled, view, onView, session, onConnect, currentTerm, onChoose, children }: SessionBarProps) {
-  const label = !session?.authenticated ? '连接教务账号'
+  const label = !session ? '正在检测教务会话' : !session.authenticated ? '连接教务账号'
+    : session.remembered === false ? '教务已连接，未能保存本地会话'
     : session.studentName ? '欢迎，' + session.studentName : '教务已连接'
   return (
     <header className="app-bar">
@@ -107,6 +108,17 @@ export function WorkspaceViews({ semester, courses, bells, disabled, onSynced, m
   const [snapshot, setSnapshot] = useState<{ plan: TrainingPlan, revision: number, local: boolean, dirty: boolean } | null>(null)
   const [generation, setGeneration] = useState(0)
 
+  useEffect(() => {
+    // 只在初始状态恢复账号，不覆盖手动注销，也不打断本地操作或代选学期。
+    let active = true
+    void window.api.getSessionStatus()
+      .catch(() => ({ authenticated: false, reason: '未能检测教务会话，请稍后重试。' }))
+      .then(result => {
+        if (active) setSession(current => current ?? result)
+      })
+    return () => { active = false }
+  }, [])
+
   const saveSchedule: SaveSchedule = async command => {
     if (!await managePlan(command)) return false
     // 新方案从全学期开始，避免沿用上一个方案的单周视图或诊断状态。
@@ -120,8 +132,8 @@ export function WorkspaceViews({ semester, courses, bells, disabled, onSynced, m
     setView(destination)
   }
 
-  function changeSession(next: SessionStatus | null, logout = false) {
-    if (!next?.authenticated) {
+  function changeSession(next: SessionStatus, logout = false) {
+    if (!next.authenticated) {
       // 主动注销清空当前账户的方案。会话过期时把未保存的修改留在本次窗口内，仍可导出。
       if (snapshot?.dirty && !logout) setSnapshot({ ...snapshot, local: true })
       else if (logout || session?.authenticated || !snapshot?.local) setSnapshot(null)
@@ -150,7 +162,7 @@ export function WorkspaceViews({ semester, courses, bells, disabled, onSynced, m
     <>
       <SessionBar semester={semester} disabled={disabled} view={view} onView={setView}
         session={session} onConnect={connect} currentTerm={currentTerm} onChoose={() => setChoosing(view)}>
-        <SyncButton disabled={disabled} onExpired={() => changeSession(null)} onConnect={connect}
+        <SyncButton disabled={disabled} onExpired={() => changeSession({ authenticated: false, expired: true })} onConnect={connect}
           syncTitle={semester && currentTerm ? syncLabel(semester) : undefined}
           currentTerm={currentTerm} cachedTerm={semester?.zxjxjhh} hasPlan={!!snapshot && choosing !== 'training'}
           options={choosing ? session?.semesters ?? [] : null} onDismiss={() => setChoosing(null)}
